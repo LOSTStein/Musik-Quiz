@@ -2,7 +2,6 @@ import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { getUserPlaylists } from '../services/spotify';
 import { useAuth } from '../context/AuthContext';
-import '../styles/Home.css';
 
 interface Playlist {
   id: string;

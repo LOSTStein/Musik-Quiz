@@ -1,7 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { getPlaylistDetails, getRandomTrackFromPlaylist } from '../services/spotify';
-import '../styles/PlaylistView.css';
 
 interface Track {
   id: string;

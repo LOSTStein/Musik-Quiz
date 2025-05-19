@@ -1,7 +1,7 @@
 import { generateRandomString, hashString } from '../utils';
 
 const CLIENT_ID = '19dbeb5d49504870a620a5f93c3c58f0';
-const REDIRECT_URI = 'http://localhost:3000/callback';
+const REDIRECT_URI = 'http://127.0.0.1:3000/callback';
 const AUTH_ENDPOINT = 'https://accounts.spotify.com/authorize';
 const SCOPES = [
   'user-read-private',
