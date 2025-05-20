@@ -1,6 +1,7 @@
-import React, { useEffect, useState } from 'react';
-import { useParams, useNavigate } from 'react-router-dom';
 import { getPlaylistDetails, getRandomTrackFromPlaylist } from '../services/spotify';
+import { useParams, useNavigate } from 'react-router-dom';
+import React, { useEffect, useState } from 'react';
+import SpotifyIcon from '../pic/Spotify_icon.svg.png';
 
 interface Track {
   id: string;
@@ -115,11 +116,35 @@ const PlaylistView: React.FC = () => {
 
   return (
     <div className="playlist-view-container">
-      <header className="playlist-header">
-        <button className="back-button" onClick={() => navigate('/home')}>
-          Back to Playlists
-        </button>
-        <h1>{playlist.name}</h1>
+    {/* //   <header className="playlist-header bg-gradient-to-r from-[#18181b] to-[#18d862de] py-6 shadow-lg">
+    //     <div className="max-w-6xl mx-auto px-4 flex justify-between items-center">
+    //       <div className="flex items-center space-x-4">
+    //         <img src={SpotifyIcon} alt="Spotify Icon" className="h-14 w-14 mr-2" />
+    //         <h2 className="text-2xl font-bold text-white">
+    //           Which Song Is It?
+    //         </h2>
+    //       </div>
+    //       <button 
+    //         className="back-button bg-white text-[#18d860] px-4 py-2 rounded-full font-medium hover:bg-gray-200 transition"
+    //         onClick={() => navigate('./home')}
+    //       >
+    //         Back
+    //       </button>
+    //     </div>
+    //   </header> */}
+      <header className="playlist-header bg-gradient-to-r from-[#18181b] to-[#18d862de] py-6 shadow-lg">
+        <div className="max-w-6xl mx-auto px-4 flex justify-between items-center">
+          <div className="flex items-center space-x-4">
+            <img src={SpotifyIcon} alt="Spotify Icon" className="h-14 w-14 mr-2" />
+            <h2 className="text-2xl font-bold text-white">
+              Which Song Is It?
+            </h2>
+          </div>
+          <h1 className='text-2xl font-bold text-white'>{playlist.name}</h1>
+          <button className="back-button bg-white text-[#18d860] px-4 py-2 rounded-full font-medium hover:bg-gray-200 transition" onClick={() => navigate('/home')}>
+            Back to Playlists
+          </button>
+        </div>
       </header>
       
       <div className="track-player">

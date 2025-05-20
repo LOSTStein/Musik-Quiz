@@ -39,11 +39,14 @@ export const getPlaylistDetails = async (playlistId: string) => {
 };
 
 export const getRandomTrackFromPlaylist = async (playlistId: string) => {
-  // Get all tracks from the playlist
   const response = await api.get(`/playlists/${playlistId}/tracks`);
   const tracks = response.data.items;
   
-  // Select a random track
   const randomIndex = Math.floor(Math.random() * tracks.length);
   return tracks[randomIndex].track;
+};
+
+export const getSavedTracks = async (limit = 50, offset = 0) => {
+  const response = await api.get(`/me/tracks?limit=${limit}&offset=${offset}`);
+  return response.data;
 };
