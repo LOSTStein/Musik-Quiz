@@ -5,6 +5,7 @@ import {
 import { useParams, useNavigate } from "react-router-dom";
 import React, { useEffect, useState } from "react";
 import SpotifyIcon from "../pic/Spotify_icon.svg.png";
+import SpotifyCoverIcon from "../pic/ChatGPT Image May 21, 2025, 11_04_35 AM.png";
 
 interface Track {
   id: string;
@@ -146,7 +147,7 @@ const PlaylistView: React.FC = () => {
           }`}
           onClick={revealTrack}
         >
-          {currentTrack.album.images[0] && (
+          {revealed && (
             <img
               src={currentTrack.album.images[0].url}
               alt="Album Cover"
@@ -154,10 +155,11 @@ const PlaylistView: React.FC = () => {
             />
           )}
           {!revealed && (
-            <div className="hidden-cover">
-              <span>?</span>
-              <p>Click to reveal</p>
-            </div>
+            <img
+              src={SpotifyCoverIcon}
+              alt="Spotify-Cover-Icon"
+              className="album-cover"
+            />
           )}
         </div>
 
