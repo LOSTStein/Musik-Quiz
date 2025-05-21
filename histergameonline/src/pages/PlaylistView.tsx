@@ -147,18 +147,17 @@ const PlaylistView: React.FC = () => {
           }`}
           onClick={revealTrack}
         >
-          {revealed && (
+          {revealed ? (
             <img
-              src={currentTrack.album.images[0].url}
+              src={currentTrack.album.images[0]?.url || SpotifyCoverIcon}
               alt="Album Cover"
-              className="album-cover"
+              className="object-cover w-4/12 h-4/12"
             />
-          )}
-          {!revealed && (
+          ) : (
             <img
               src={SpotifyCoverIcon}
-              alt="Spotify-Cover-Icon"
-              className="album-cover"
+              alt="Hidden Album Cover"
+              className="object-cover w-4/12 h-4/12"
             />
           )}
         </div>
@@ -172,7 +171,10 @@ const PlaylistView: React.FC = () => {
             {playing ? "Pause" : "Play"}
           </button>
 
-          <button className="next-button" onClick={getNextTrack}>
+          <button
+            className="next-button bg-white text-[#18d860] px-4 py-2 rounded-full font-medium hover:bg-gray-200 transition"
+            onClick={getNextTrack}
+          >
             Next Track
           </button>
         </div>
@@ -184,9 +186,8 @@ const PlaylistView: React.FC = () => {
               <p className="artist">
                 {currentTrack.artists.map((a) => a.name).join(", ")}
               </p>
-              <p className="album">
-                {currentTrack.album.name} ({releaseYear})
-              </p>
+              <p className="album">{currentTrack.album.name}</p>
+              <p className="releaseDate">{currentTrack.album.release_date}</p>
             </>
           ) : (
             <p className="hidden-info">Track information is hidden</p>
