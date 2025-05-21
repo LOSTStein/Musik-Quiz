@@ -1,0 +1,1 @@
+export const defaultButtonClassName: string = "bg-white text-[#18d860] px-4 py-2 rounded-full font-medium hover:bg-gray-200 transition";

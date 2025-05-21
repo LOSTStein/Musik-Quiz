@@ -6,6 +6,7 @@ import { useParams, useNavigate } from "react-router-dom";
 import React, { useEffect, useState } from "react";
 import SpotifyIcon from "../pic/Spotify_icon.svg.png";
 import SpotifyCoverIcon from "../pic/ChatGPT Image May 21, 2025, 11_04_35 AM.png";
+import { defaultButtonClassName } from "../lib/ButtonClassName";
 
 interface Track {
   id: string;
@@ -26,6 +27,7 @@ const PlaylistView: React.FC = () => {
   const [currentTrack, setCurrentTrack] = useState<Track | null>(null);
   const [loading, setLoading] = useState<boolean>(true);
   const [playing, setPlaying] = useState<boolean>(false);
+  const [nameEqAlbum, setNameEqAlbum] = useState<boolean>(false);
   const [revealed, setRevealed] = useState<boolean>(false);
   const [audio, setAudio] = useState<HTMLAudioElement | null>(null);
 
@@ -76,6 +78,13 @@ const PlaylistView: React.FC = () => {
     setPlaying(!playing);
   };
 
+  useEffect(() => {
+  if (currentTrack) {
+    // If the album name is different from the track name, set to true
+    setNameEqAlbum(currentTrack.album.name !== currentTrack.name);
+  }
+}, [currentTrack]);
+
   const revealTrack = () => {
     setRevealed(true);
   };
@@ -114,10 +123,6 @@ const PlaylistView: React.FC = () => {
     );
   }
 
-  const releaseYear = currentTrack.album.release_date
-    ? new Date(currentTrack.album.release_date).getFullYear()
-    : "Unknown";
-
   return (
     <div className="playlist-view-container">
       <header className="playlist-header bg-gradient-to-r from-[#18181b] to-[#18d862de] py-6 shadow-lg">
@@ -132,7 +137,7 @@ const PlaylistView: React.FC = () => {
           </div>
           <h1 className="text-2xl font-bold text-white">{playlist.name}</h1>
           <button
-            className="back-button bg-white text-[#18d860] px-4 py-2 rounded-full font-medium hover:bg-gray-200 transition"
+            className={`back-button ${defaultButtonClassName}`}
             onClick={() => navigate("/home")}
           >
             Back to Playlists
@@ -162,33 +167,52 @@ const PlaylistView: React.FC = () => {
           )}
         </div>
 
-        <div className="track-controls">
+        <div className="track-controls flex justify-center items-center space-x-4 mt-2">
           <button
-            className={`play-button ${playing ? "playing" : ""}`}
+            className={`play-button ${playing ? "playing" : ""} ${defaultButtonClassName} h-10 flex items-center justify-center`}
             onClick={togglePlay}
             disabled={!currentTrack.preview_url}
           >
-            {playing ? "Pause" : "Play"}
+            {playing ? 
+              <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth="1.5" stroke="currentColor" className="size-6">
+                <path strokeLinecap="round" strokeLinejoin="round" d="M15.75 5.25v13.5m-7.5-13.5v13.5" />
+              </svg>
+            : 
+              <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" className="size-6">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M5.25 5.653c0-.856.917-1.398 1.667-.986l11.54 6.347a1.125 1.125 0 0 1 0 1.972l-11.54 6.347a1.125 1.125 0 0 1-1.667-.986V5.653Z" />
+              </svg>
+            }
           </button>
 
           <button
-            className="next-button bg-white text-[#18d860] px-4 py-2 rounded-full font-medium hover:bg-gray-200 transition"
+            className={`next-button ${defaultButtonClassName}`}
             onClick={getNextTrack}
           >
             Next Track
           </button>
         </div>
 
-        <div className={`track-info ${revealed ? "revealed" : "hidden"}`}>
+        <div className={`track-info ${revealed ? "revealed" : "hidden"} flex justify-center w-full mt-4`}>
           {revealed ? (
-            <>
-              <h2>{currentTrack.name}</h2>
-              <p className="artist">
-                {currentTrack.artists.map((a) => a.name).join(", ")}
-              </p>
-              <p className="album">{currentTrack.album.name}</p>
-              <p className="releaseDate">{currentTrack.album.release_date}</p>
-            </>
+            <div className="bg-[#222226] text-[#18d860] rounded-md w-4/12 p-4">
+              <div className="grid grid-cols-[auto_1fr] gap-x-2 gap-y-2 text-left">
+                <span className="font-medium">Artist:</span>
+                <span>{currentTrack.artists.map((a) => a.name).join(", ")}</span>
+                
+                <span className="font-medium">Song:</span>
+                <span>{currentTrack.name}</span>
+                
+                {nameEqAlbum && (
+                  <>
+                    <span className="font-medium">Album:</span>
+                    <span>{currentTrack.album.name}</span>
+                  </>
+                )}
+                
+                <span className="font-medium">Release Date:</span>
+                <span>{currentTrack.album.release_date}</span>
+              </div>
+            </div>
           ) : (
             <p className="hidden-info">Track information is hidden</p>
           )}
