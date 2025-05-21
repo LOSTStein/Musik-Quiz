@@ -1,7 +1,10 @@
-import { getPlaylistDetails, getRandomTrackFromPlaylist } from '../services/spotify';
-import { useParams, useNavigate } from 'react-router-dom';
-import React, { useEffect, useState } from 'react';
-import SpotifyIcon from '../pic/Spotify_icon.svg.png';
+import {
+  getPlaylistDetails,
+  getRandomTrackFromPlaylist,
+} from "../services/spotify";
+import { useParams, useNavigate } from "react-router-dom";
+import React, { useEffect, useState } from "react";
+import SpotifyIcon from "../pic/Spotify_icon.svg.png";
 
 interface Track {
   id: string;
@@ -28,16 +31,16 @@ const PlaylistView: React.FC = () => {
   useEffect(() => {
     const fetchPlaylistDetails = async () => {
       if (!id) return;
-      
+
       try {
         const playlistData = await getPlaylistDetails(id);
         setPlaylist(playlistData);
-        
+
         // Get a random track
         const randomTrack = await getRandomTrackFromPlaylist(id);
         setCurrentTrack(randomTrack);
       } catch (error) {
-        console.error('Failed to fetch playlist details:', error);
+        console.error("Failed to fetch playlist details:", error);
       } finally {
         setLoading(false);
       }
@@ -62,13 +65,13 @@ const PlaylistView: React.FC = () => {
 
   const togglePlay = () => {
     if (!audio) return;
-    
+
     if (playing) {
       audio.pause();
     } else {
       audio.play();
     }
-    
+
     setPlaying(!playing);
   };
 
@@ -78,20 +81,20 @@ const PlaylistView: React.FC = () => {
 
   const getNextTrack = async () => {
     if (!id) return;
-    
+
     setLoading(true);
     setRevealed(false);
-    
+
     if (audio) {
       audio.pause();
       setPlaying(false);
     }
-    
+
     try {
       const randomTrack = await getRandomTrackFromPlaylist(id);
       setCurrentTrack(randomTrack);
     } catch (error) {
-      console.error('Failed to get next track:', error);
+      console.error("Failed to get next track:", error);
     } finally {
       setLoading(false);
     }
@@ -105,57 +108,48 @@ const PlaylistView: React.FC = () => {
     return (
       <div className="error-container">
         <h2>Failed to load playlist or track</h2>
-        <button onClick={() => navigate('/home')}>Back to Home</button>
+        <button onClick={() => navigate("/home")}>Back to Home</button>
       </div>
     );
   }
 
-  const releaseYear = currentTrack.album.release_date 
-    ? new Date(currentTrack.album.release_date).getFullYear() 
-    : 'Unknown';
+  const releaseYear = currentTrack.album.release_date
+    ? new Date(currentTrack.album.release_date).getFullYear()
+    : "Unknown";
 
   return (
     <div className="playlist-view-container">
-    {/* //   <header className="playlist-header bg-gradient-to-r from-[#18181b] to-[#18d862de] py-6 shadow-lg">
-    //     <div className="max-w-6xl mx-auto px-4 flex justify-between items-center">
-    //       <div className="flex items-center space-x-4">
-    //         <img src={SpotifyIcon} alt="Spotify Icon" className="h-14 w-14 mr-2" />
-    //         <h2 className="text-2xl font-bold text-white">
-    //           Which Song Is It?
-    //         </h2>
-    //       </div>
-    //       <button 
-    //         className="back-button bg-white text-[#18d860] px-4 py-2 rounded-full font-medium hover:bg-gray-200 transition"
-    //         onClick={() => navigate('./home')}
-    //       >
-    //         Back
-    //       </button>
-    //     </div>
-    //   </header> */}
       <header className="playlist-header bg-gradient-to-r from-[#18181b] to-[#18d862de] py-6 shadow-lg">
         <div className="max-w-6xl mx-auto px-4 flex justify-between items-center">
           <div className="flex items-center space-x-4">
-            <img src={SpotifyIcon} alt="Spotify Icon" className="h-14 w-14 mr-2" />
-            <h2 className="text-2xl font-bold text-white">
-              Which Song Is It?
-            </h2>
+            <img
+              src={SpotifyIcon}
+              alt="Spotify Icon"
+              className="h-14 w-14 mr-2"
+            />
+            <h2 className="text-2xl font-bold text-white">Which Song Is It?</h2>
           </div>
-          <h1 className='text-2xl font-bold text-white'>{playlist.name}</h1>
-          <button className="back-button bg-white text-[#18d860] px-4 py-2 rounded-full font-medium hover:bg-gray-200 transition" onClick={() => navigate('/home')}>
+          <h1 className="text-2xl font-bold text-white">{playlist.name}</h1>
+          <button
+            className="back-button bg-white text-[#18d860] px-4 py-2 rounded-full font-medium hover:bg-gray-200 transition"
+            onClick={() => navigate("/home")}
+          >
             Back to Playlists
           </button>
         </div>
       </header>
-      
+
       <div className="track-player">
-        <div 
-          className={`track-cover ${revealed ? 'revealed' : ''}`}
+        <div
+          className={`track-cover flex justify-center ${
+            revealed ? "revealed" : ""
+          }`}
           onClick={revealTrack}
         >
           {currentTrack.album.images[0] && (
-            <img 
-              src={currentTrack.album.images[0].url} 
-              alt="Album Cover" 
+            <img
+              src={currentTrack.album.images[0].url}
+              alt="Album Cover"
               className="album-cover"
             />
           )}
@@ -166,27 +160,31 @@ const PlaylistView: React.FC = () => {
             </div>
           )}
         </div>
-        
+
         <div className="track-controls">
-          <button 
-            className={`play-button ${playing ? 'playing' : ''}`}
+          <button
+            className={`play-button ${playing ? "playing" : ""}`}
             onClick={togglePlay}
             disabled={!currentTrack.preview_url}
           >
-            {playing ? 'Pause' : 'Play'}
+            {playing ? "Pause" : "Play"}
           </button>
-          
+
           <button className="next-button" onClick={getNextTrack}>
             Next Track
           </button>
         </div>
-        
-        <div className={`track-info ${revealed ? 'revealed' : 'hidden'}`}>
+
+        <div className={`track-info ${revealed ? "revealed" : "hidden"}`}>
           {revealed ? (
             <>
               <h2>{currentTrack.name}</h2>
-              <p className="artist">{currentTrack.artists.map(a => a.name).join(', ')}</p>
-              <p className="album">{currentTrack.album.name} ({releaseYear})</p>
+              <p className="artist">
+                {currentTrack.artists.map((a) => a.name).join(", ")}
+              </p>
+              <p className="album">
+                {currentTrack.album.name} ({releaseYear})
+              </p>
             </>
           ) : (
             <p className="hidden-info">Track information is hidden</p>
