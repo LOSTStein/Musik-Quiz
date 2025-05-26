@@ -1,4 +1,3 @@
-// src/services/spotify.ts
 import axios from 'axios';
 import { refreshAccessToken } from './auth';
 
@@ -39,9 +38,11 @@ export const getPlaylistDetails = async (playlistId: string) => {
 };
 
 export const getRandomTrackFromPlaylist = async (playlistId: string) => {
+  // Get all tracks from the playlist
   const response = await api.get(`/playlists/${playlistId}/tracks`);
   const tracks = response.data.items;
   
+  // Select a random track
   const randomIndex = Math.floor(Math.random() * tracks.length);
   return tracks[randomIndex].track;
 };
@@ -49,4 +50,50 @@ export const getRandomTrackFromPlaylist = async (playlistId: string) => {
 export const getSavedTracks = async (limit = 50, offset = 0) => {
   const response = await api.get(`/me/tracks?limit=${limit}&offset=${offset}`);
   return response.data;
+};
+
+export const searchPlaylists = async (query: string, limit = 20, offset = 0) => {
+  const response = await api.get(`/search?q=${encodeURIComponent(query)}&type=playlist&limit=${limit}&offset=${offset}`);
+  return response.data.playlists;
+};
+
+export const searchAlbums = async (query: string, limit = 20, offset = 0) => {
+  const response = await api.get(`/search?q=${encodeURIComponent(query)}&type=album&limit=${limit}&offset=${offset}`);
+  return response.data.albums;
+};
+
+// Add a general search function that searches everything like Spotify
+export const searchAll = async (query: string, limit = 20, offset = 0) => {
+  const response = await api.get(`/search?q=${encodeURIComponent(query)}&type=track,artist,album,playlist&limit=${limit}&offset=${offset}`);
+  return response.data;
+};
+
+// Add specific search functions for better results
+export const searchTracks = async (query: string, limit = 20, offset = 0) => {
+  const response = await api.get(`/search?q=${encodeURIComponent(query)}&type=track&limit=${limit}&offset=${offset}`);
+  return response.data.tracks;
+};
+
+export const searchArtists = async (query: string, limit = 20, offset = 0) => {
+  const response = await api.get(`/search?q=${encodeURIComponent(query)}&type=artist&limit=${limit}&offset=${offset}`);
+  return response.data.artists;
+};
+
+export const getAlbumTracks = async (albumId: string) => {
+  const response = await api.get(`/albums/${albumId}/tracks`);
+  return response.data.items;
+};
+
+export const getAlbumDetails = async (albumId: string) => {
+  const response = await api.get(`/albums/${albumId}`);
+  return response.data;
+};
+
+export const getRandomTrackFromAlbum = async (albumId: string) => {
+  // Get all tracks from the album
+  const tracks = await getAlbumTracks(albumId);
+  
+  // Select a random track
+  const randomIndex = Math.floor(Math.random() * tracks.length);
+  return tracks[randomIndex];
 };

@@ -1,12 +1,13 @@
-import React from 'react';
+import './App.css';
+import { AuthProvider } from './context/AuthContext';
 import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router-dom';
-import Login from './pages/Login';
+import AlbumView from './pages/AlbumView';
 import Callback from './pages/Callback';
 import Home from './pages/Home';
+import Login from './pages/Login';
 import PlaylistView from './pages/PlaylistView';
-import { AuthProvider } from './context/AuthContext';
 import PrivateRoute from './components/PrivateRoute';
-import './App.css';
+import React from 'react';
 
 const App: React.FC = () => {
   return (
@@ -29,6 +30,14 @@ const App: React.FC = () => {
               element={
                 <PrivateRoute>
                   <PlaylistView />
+                </PrivateRoute>
+              } 
+            />
+            <Route 
+              path="/album/:id" 
+              element={
+                <PrivateRoute>
+                  <AlbumView />
                 </PrivateRoute>
               } 
             />
