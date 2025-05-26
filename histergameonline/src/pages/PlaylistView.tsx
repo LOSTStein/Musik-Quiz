@@ -6,7 +6,7 @@ import { useParams, useNavigate } from "react-router-dom";
 import React, { useEffect, useState } from "react";
 import SpotifyIcon from "../pic/Spotify_icon.svg.png";
 import SpotifyCoverIcon from "../pic/ChatGPT Image May 21, 2025, 11_04_35 AM.png";
-import { defaultButtonClassName } from "../lib/ButtonClassName";
+import { defaultButtonClassName, cardClassName, cardCategoryClassName } from "../lib/ButtonClassName";
 
 interface Track {
   id: string;
@@ -79,11 +79,11 @@ const PlaylistView: React.FC = () => {
   };
 
   useEffect(() => {
-  if (currentTrack) {
-    // If the album name is different from the track name, set to true
-    setNameEqAlbum(currentTrack.album.name !== currentTrack.name);
-  }
-}, [currentTrack]);
+    if (currentTrack) {
+      // If the album name is different from the track name, set to true
+      setNameEqAlbum(currentTrack.album.name !== currentTrack.name);
+    }
+  }, [currentTrack]);
 
   const revealTrack = () => {
     setRevealed(true);
@@ -108,6 +108,18 @@ const PlaylistView: React.FC = () => {
     } finally {
       setLoading(false);
     }
+  };
+
+  // Function to format date from YYYY-MM-DD to DD.MM.YYYY
+  const formatDate = (dateString: string): string => {
+    if (!dateString) return "Unknown";
+    
+    const date = new Date(dateString);
+    const day = date.getDate().toString().padStart(2, '0');
+    const month = (date.getMonth() + 1).toString().padStart(2, '0');
+    const year = date.getFullYear();
+    
+    return `${day}.${month}.${year}`;
   };
 
   if (loading) {
@@ -156,13 +168,13 @@ const PlaylistView: React.FC = () => {
             <img
               src={currentTrack.album.images[0]?.url || SpotifyCoverIcon}
               alt="Album Cover"
-              className="object-cover w-4/12 h-4/12"
+              className="object-cover w-4/12 h-4/12 mt-4 mb-2"
             />
           ) : (
             <img
               src={SpotifyCoverIcon}
               alt="Hidden Album Cover"
-              className="object-cover w-4/12 h-4/12"
+              className="object-cover w-4/12 h-4/12 mt-4 mb-2"
             />
           )}
         </div>
@@ -192,25 +204,35 @@ const PlaylistView: React.FC = () => {
           </button>
         </div>
 
-        <div className={`track-info ${revealed ? "revealed" : "hidden"} flex justify-center w-full mt-4`}>
+        <div className={`track-info ${revealed ? "revealed" : "hidden"} flex flex-col items-center w-full mt-4`}>
           {revealed ? (
-            <div className="bg-[#222226] text-[#18d860] rounded-md w-4/12 p-4">
-              <div className="grid grid-cols-[auto_1fr] gap-x-2 gap-y-2 text-left">
-                <span className="font-medium">Artist:</span>
-                <span>{currentTrack.artists.map((a) => a.name).join(", ")}</span>
-                
-                <span className="font-medium">Song:</span>
-                <span>{currentTrack.name}</span>
+            <div className="flex flex-col items-center space-y-4 w-6xl">
+              {/* Release Date Card - Same width as other cards */}
+              <div className="bg-[#18d860] text-[#18181b] rounded-md w-4/12 p-4 h-24 flex flex-col justify-center shadow-lg z-10 relative">
+                <span className={`${cardCategoryClassName} text-lg`}>Release Date:</span>
+                <span className="flex justify-center text-lg font-bold">{formatDate(currentTrack.album.release_date)}</span>
+              </div>
+              
+              {/* Other cards arranged around - with consistent height and width */}
+              <div className="flex justify-center w-full space-x-4">
+                <div className={`${cardClassName}`}>
+                  <span className={`${cardCategoryClassName}`}>Artist:</span>
+                  <div className="flex flex-col items-center">
+                    {currentTrack.artists.map((a) => a.name).join(", ")}
+                  </div>
+                </div>
+
+                <div className={`${cardClassName}`}>
+                  <span className={`${cardCategoryClassName}`}>Song:</span>
+                  <span className="flex justify-center">{currentTrack.name}</span>
+                </div>
                 
                 {nameEqAlbum && (
-                  <>
-                    <span className="font-medium">Album:</span>
-                    <span>{currentTrack.album.name}</span>
-                  </>
+                  <div className={`${cardClassName}`}>
+                    <span className={`${cardCategoryClassName}`}>Album:</span>
+                    <span className="flex justify-center">{currentTrack.album.name}</span>
+                  </div>
                 )}
-                
-                <span className="font-medium">Release Date:</span>
-                <span>{currentTrack.album.release_date}</span>
               </div>
             </div>
           ) : (
