@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { getUserPlaylists, getSavedTracks, searchPlaylists, searchAlbums, searchAll } from '../services/spotify';
+import { getUserPlaylists, getSavedTracks, searchPlaylists, searchAlbums } from '../services/spotify';
 import { useAuth } from '../context/AuthContext';
 import SpotifyIcon from '../pic/Spotify_icon.svg.png';
 
@@ -131,6 +131,7 @@ const Home: React.FC = () => {
   // Debounced search function with performSearch moved inside
   useEffect(() => {
     const performSearch = async (query: string) => {
+      console.log(`Starting search for "${query}" with type "${searchType}"`);
       setSearching(true);
       setIsSearchMode(true);
       
@@ -138,73 +139,88 @@ const Home: React.FC = () => {
         let formattedResults: Playlist[] = [];
 
         if (searchType === 'all') {
-          // Search all types like Spotify does
-          const searchResponse = await searchAll(query, 50, 0);
+          console.log('Performing "all" search...');
+          // Search both playlists and albums separately for better control
+          const [playlistResponse, albumResponse] = await Promise.allSettled([
+            searchPlaylists(query, 25, 0),
+            searchAlbums(query, 25, 0)
+          ]);
           
-          // Combine playlists and albums from search results
-          const playlistResults = searchResponse.playlists?.items || [];
-          const albumResults = searchResponse.albums?.items || [];
+          // Handle playlist results
+          if (playlistResponse.status === 'fulfilled' && playlistResponse.value?.items) {
+            console.log('Playlist results:', playlistResponse.value.items.length);
+            const formattedPlaylists = playlistResponse.value.items.map((playlist: any) => ({
+              id: playlist.id,
+              name: playlist.name,
+              images: playlist.images || [],
+              owner: { display_name: playlist.owner?.display_name || 'Unknown' },
+              tracks: { total: playlist.tracks?.total || 0 },
+              type: 'playlist' as const,
+              isOwned: playlist.owner?.id === user?.id,
+              collaborative: playlist.collaborative || false,
+              description: playlist.description
+            }));
+            formattedResults = [...formattedResults, ...formattedPlaylists];
+          } else {
+            console.log('Playlist search failed or no results:', playlistResponse);
+          }
           
-          // Format playlist results
-          const formattedPlaylists = playlistResults.map((playlist: any) => ({
-            id: playlist.id,
-            name: playlist.name,
-            images: playlist.images || [],
-            owner: { display_name: playlist.owner?.display_name || 'Unknown' },
-            tracks: { total: playlist.tracks?.total || 0 },
-            type: 'playlist' as const,
-            isOwned: playlist.owner?.id === user?.id,
-            collaborative: playlist.collaborative || false,
-            description: playlist.description
-          }));
-          
-          // Format album results
-          const formattedAlbums = albumResults.map((album: any) => ({
-            id: album.id,
-            name: album.name,
-            images: album.images || [],
-            owner: { display_name: album.artists?.map((artist: any) => artist.name).join(', ') || 'Unknown Artist' },
-            tracks: { total: album.total_tracks || 0 },
-            type: 'album' as const,
-            isOwned: false,
-            artists: album.artists
-          }));
-          
-          // Combine and mix results (playlists first, then albums)
-          formattedResults = [...formattedPlaylists, ...formattedAlbums];
+          // Handle album results
+          if (albumResponse.status === 'fulfilled' && albumResponse.value?.items) {
+            console.log('Album results:', albumResponse.value.items.length);
+            const formattedAlbums = albumResponse.value.items.map((album: any) => ({
+              id: album.id,
+              name: album.name,
+              images: album.images || [],
+              owner: { display_name: album.artists?.map((artist: any) => artist.name).join(', ') || 'Unknown Artist' },
+              tracks: { total: album.total_tracks || 0 },
+              type: 'album' as const,
+              isOwned: false,
+              artists: album.artists
+            }));
+            formattedResults = [...formattedResults, ...formattedAlbums];
+          } else {
+            console.log('Album search failed or no results:', albumResponse);
+          }
           
         } else if (searchType === 'albums') {
+          console.log('Performing album search...');
           const searchResponse = await searchAlbums(query, 50, 0);
           
-          // Format album results to match our Playlist interface
-          formattedResults = (searchResponse.items || []).map((album: any) => ({
-            id: album.id,
-            name: album.name,
-            images: album.images || [],
-            owner: { display_name: album.artists?.map((artist: any) => artist.name).join(', ') || 'Unknown Artist' },
-            tracks: { total: album.total_tracks || 0 },
-            type: 'album' as const,
-            isOwned: false,
-            artists: album.artists
-          }));
+          if (searchResponse?.items) {
+            console.log('Album search results:', searchResponse.items.length);
+            formattedResults = searchResponse.items.map((album: any) => ({
+              id: album.id,
+              name: album.name,
+              images: album.images || [],
+              owner: { display_name: album.artists?.map((artist: any) => artist.name).join(', ') || 'Unknown Artist' },
+              tracks: { total: album.total_tracks || 0 },
+              type: 'album' as const,
+              isOwned: false,
+              artists: album.artists
+            }));
+          }
         } else if (searchType === 'playlists') {
+          console.log('Performing playlist search...');
           const searchResponse = await searchPlaylists(query, 50, 0);
           
-          // Format playlist results to match our Playlist interface
-          formattedResults = (searchResponse.items || []).map((playlist: any) => ({
-            id: playlist.id,
-            name: playlist.name,
-            images: playlist.images || [],
-            owner: { display_name: playlist.owner?.display_name || 'Unknown' },
-            tracks: { total: playlist.tracks?.total || 0 },
-            type: 'playlist' as const,
-            isOwned: playlist.owner?.id === user?.id,
-            collaborative: playlist.collaborative || false,
-            description: playlist.description
-          }));
+          if (searchResponse?.items) {
+            console.log('Playlist search results:', searchResponse.items.length);
+            formattedResults = searchResponse.items.map((playlist: any) => ({
+              id: playlist.id,
+              name: playlist.name,
+              images: playlist.images || [],
+              owner: { display_name: playlist.owner?.display_name || 'Unknown' },
+              tracks: { total: playlist.tracks?.total || 0 },
+              type: 'playlist' as const,
+              isOwned: playlist.owner?.id === user?.id,
+              collaborative: playlist.collaborative || false,
+              description: playlist.description
+            }));
+          }
         }
         
-        console.log('Search results:', formattedResults); // Debug log
+        console.log('Final formatted results:', formattedResults.length, formattedResults);
         setSearchResults(formattedResults);
       } catch (error) {
         console.error('Search failed:', error);
@@ -545,6 +561,14 @@ const Home: React.FC = () => {
             >
               ← Back to your playlists
             </button>
+          </div>
+        )}
+        
+        {/* Debug info for search */}
+        {isSearchMode && (
+          <div className="mb-4 p-4 bg-gray-800 rounded-lg text-sm text-gray-300">
+            <p>Debug: Search type: {searchType}, Term: "{searchTerm}", Results: {searchResults.length}</p>
+            <p>Types found: {Array.from(new Set(searchResults.map(r => r.type))).join(', ')}</p>
           </div>
         )}
         

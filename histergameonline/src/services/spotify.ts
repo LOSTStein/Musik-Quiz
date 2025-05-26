@@ -52,31 +52,66 @@ export const getSavedTracks = async (limit = 50, offset = 0) => {
   return response.data;
 };
 
+// Fixed search functions with better error handling and debugging
 export const searchPlaylists = async (query: string, limit = 20, offset = 0) => {
-  const response = await api.get(`/search?q=${encodeURIComponent(query)}&type=playlist&limit=${limit}&offset=${offset}`);
-  return response.data.playlists;
+  try {
+    console.log('Searching playlists for:', query);
+    const response = await api.get(`/search?q=${encodeURIComponent(query)}&type=playlist&limit=${limit}&offset=${offset}`);
+    console.log('Playlist search response:', response.data);
+    return response.data.playlists;
+  } catch (error) {
+    console.error('Playlist search error:', error);
+    throw error;
+  }
 };
 
 export const searchAlbums = async (query: string, limit = 20, offset = 0) => {
-  const response = await api.get(`/search?q=${encodeURIComponent(query)}&type=album&limit=${limit}&offset=${offset}`);
-  return response.data.albums;
+  try {
+    console.log('Searching albums for:', query);
+    const response = await api.get(`/search?q=${encodeURIComponent(query)}&type=album&limit=${limit}&offset=${offset}`);
+    console.log('Album search response:', response.data);
+    return response.data.albums;
+  } catch (error) {
+    console.error('Album search error:', error);
+    throw error;
+  }
 };
 
-// Add a general search function that searches everything like Spotify
+// Updated search all function with better debugging
 export const searchAll = async (query: string, limit = 20, offset = 0) => {
-  const response = await api.get(`/search?q=${encodeURIComponent(query)}&type=track,artist,album,playlist&limit=${limit}&offset=${offset}`);
-  return response.data;
+  try {
+    console.log('Searching all for:', query);
+    const response = await api.get(`/search?q=${encodeURIComponent(query)}&type=album,playlist&limit=${limit}&offset=${offset}`);
+    console.log('All search response:', response.data);
+    return response.data;
+  } catch (error) {
+    console.error('All search error:', error);
+    throw error;
+  }
 };
 
-// Add specific search functions for better results
 export const searchTracks = async (query: string, limit = 20, offset = 0) => {
-  const response = await api.get(`/search?q=${encodeURIComponent(query)}&type=track&limit=${limit}&offset=${offset}`);
-  return response.data.tracks;
+  try {
+    console.log('Searching tracks for:', query);
+    const response = await api.get(`/search?q=${encodeURIComponent(query)}&type=track&limit=${limit}&offset=${offset}`);
+    console.log('Track search response:', response.data);
+    return response.data.tracks;
+  } catch (error) {
+    console.error('Track search error:', error);
+    throw error;
+  }
 };
 
 export const searchArtists = async (query: string, limit = 20, offset = 0) => {
-  const response = await api.get(`/search?q=${encodeURIComponent(query)}&type=artist&limit=${limit}&offset=${offset}`);
-  return response.data.artists;
+  try {
+    console.log('Searching artists for:', query);
+    const response = await api.get(`/search?q=${encodeURIComponent(query)}&type=artist&limit=${limit}&offset=${offset}`);
+    console.log('Artist search response:', response.data);
+    return response.data.artists;
+  } catch (error) {
+    console.error('Artist search error:', error);
+    throw error;
+  }
 };
 
 export const getAlbumTracks = async (albumId: string) => {
