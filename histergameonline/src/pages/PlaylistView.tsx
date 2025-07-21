@@ -1,12 +1,23 @@
+// Enhanced PlaylistView with Spotify Web Playback SDK for full song playback
+
 import {
   getPlaylistDetails,
   getRandomTrackFromPlaylist,
+  getRandomTrackFromSavedTracks,
 } from "../services/spotify";
 import { useParams, useNavigate } from "react-router-dom";
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useState, useRef } from "react";
 import SpotifyIcon from "../pic/Spotify_icon.svg.png";
 import SpotifyCoverIcon from "../pic/ChatGPT Image May 21, 2025, 11_04_35 AM.png";
-import { defaultButtonClassName, cardClassName, cardCategoryClassName } from "../lib/ButtonClassName";
+import { defaultButtonClassName } from "../lib/ButtonClassName";
+
+// Spotify Web Playback SDK types
+declare global {
+  interface Window {
+    onSpotifyWebPlaybackSDKReady: () => void;
+    Spotify: any;
+  }
+}
 
 interface Track {
   id: string;
@@ -18,6 +29,24 @@ interface Track {
   };
   artists: Array<{ name: string }>;
   preview_url: string | null;
+  uri: string; // Spotify URI for full playback
+}
+
+interface SpotifyPlayer {
+  connect: () => Promise<boolean>;
+  disconnect: () => void;
+  getCurrentState: () => Promise<any>;
+  getVolume: () => Promise<number>;
+  nextTrack: () => Promise<void>;
+  pause: () => Promise<void>;
+  previousTrack: () => Promise<void>;
+  resume: () => Promise<void>;
+  seek: (position_ms: number) => Promise<void>;
+  setName: (name: string) => Promise<void>;
+  setVolume: (volume: number) => Promise<void>;
+  togglePlay: () => Promise<void>;
+  addListener: (event: string, callback: Function) => boolean;
+  removeListener: (event: string, callback?: Function) => boolean;
 }
 
 const PlaylistView: React.FC = () => {
@@ -29,64 +58,273 @@ const PlaylistView: React.FC = () => {
   const [playing, setPlaying] = useState<boolean>(false);
   const [nameEqAlbum, setNameEqAlbum] = useState<boolean>(false);
   const [revealed, setRevealed] = useState<boolean>(false);
-  const [audio, setAudio] = useState<HTMLAudioElement | null>(null);
+  const [playerReady, setPlayerReady] = useState<boolean>(false);
+  const [playbackError, setPlaybackError] = useState<string | null>(null);
+  const [deviceId, setDeviceId] = useState<string | null>(null);
+  const [isPremium, setIsPremium] = useState<boolean>(false);
+  const [usePreviewFallback, setUsePreviewFallback] = useState<boolean>(false);
+  
+  const playerRef = useRef<SpotifyPlayer | null>(null);
+  const audioRef = useRef<HTMLAudioElement | null>(null); // Fallback for preview
 
+  // Initialize Spotify Web Playback SDK
+  useEffect(() => {
+    const initializePlayer = async () => {
+      // Check if user has Spotify Premium
+      try {
+        const token = localStorage.getItem('spotify_access_token');
+        const response = await fetch('https://api.spotify.com/v1/me', {
+          headers: { Authorization: `Bearer ${token}` }
+        });
+        const user = await response.json();
+        
+        if (user.product === 'premium') {
+          setIsPremium(true);
+          await loadSpotifySDK();
+        } else {
+          console.log('User does not have Spotify Premium, using preview fallback');
+          setIsPremium(false);
+          setUsePreviewFallback(true);
+        }
+      } catch (error) {
+        console.error('Error checking user premium status:', error);
+        setUsePreviewFallback(true);
+      }
+    };
+
+    const loadSpotifySDK = () => {
+      return new Promise<void>((resolve) => {
+        // Check if SDK is already loaded
+        if (window.Spotify) {
+          initPlayer();
+          resolve();
+          return;
+        }
+
+        // Load Spotify Web Playback SDK
+        window.onSpotifyWebPlaybackSDKReady = () => {
+          initPlayer();
+          resolve();
+        };
+
+        const script = document.createElement('script');
+        script.src = 'https://sdk.scdn.co/spotify-player.js';
+        script.async = true;
+        document.body.appendChild(script);
+      });
+    };
+
+    const initPlayer = () => {
+      const token = localStorage.getItem('spotify_access_token');
+      
+      if (!token) {
+        setPlaybackError('No Spotify access token found');
+        return;
+      }
+
+      const player = new window.Spotify.Player({
+        name: 'Hitster Game Player',
+        getOAuthToken: (cb: (token: string) => void) => {
+          cb(token);
+        },
+        volume: 0.7
+      });
+
+      // Error handling
+      player.addListener('initialization_error', ({ message }: any) => {
+        console.error('Spotify Player initialization error:', message);
+        setPlaybackError(`Player initialization failed: ${message}`);
+        setUsePreviewFallback(true);
+      });
+
+      player.addListener('authentication_error', ({ message }: any) => {
+        console.error('Spotify Player authentication error:', message);
+        setPlaybackError(`Authentication failed: ${message}`);
+        setUsePreviewFallback(true);
+      });
+
+      player.addListener('account_error', ({ message }: any) => {
+        console.error('Spotify Player account error:', message);
+        setPlaybackError(`Account error: ${message}. Spotify Premium required for full playback.`);
+        setUsePreviewFallback(true);
+      });
+
+      player.addListener('playback_error', ({ message }: any) => {
+        console.error('Spotify Player playback error:', message);
+        setPlaybackError(`Playback error: ${message}`);
+      });
+
+      // Playback status updates
+      player.addListener('player_state_changed', (state: any) => {
+        if (!state) return;
+        
+        setPlaying(!state.paused);
+        console.log('Player state changed:', state);
+      });
+
+      // Ready
+      player.addListener('ready', ({ device_id }: any) => {
+        console.log('Spotify Player ready with Device ID:', device_id);
+        setDeviceId(device_id);
+        setPlayerReady(true);
+        setPlaybackError(null);
+      });
+
+      // Not Ready
+      player.addListener('not_ready', ({ device_id }: any) => {
+        console.log('Spotify Player not ready with Device ID:', device_id);
+        setPlayerReady(false);
+      });
+
+      // Connect to the player
+      player.connect().then((success: boolean) => {
+        if (success) {
+          console.log('Spotify Player connected successfully');
+        } else {
+          console.error('Failed to connect Spotify Player');
+          setPlaybackError('Failed to connect to Spotify Player');
+          setUsePreviewFallback(true);
+        }
+      });
+
+      playerRef.current = player;
+    };
+
+    initializePlayer();
+
+    // Cleanup
+    return () => {
+      if (playerRef.current) {
+        playerRef.current.disconnect();
+      }
+      if (audioRef.current) {
+        audioRef.current.pause();
+      }
+    };
+  }, []);
+
+  // Load playlist and tracks
   useEffect(() => {
     const fetchPlaylistDetails = async () => {
       if (!id) return;
 
       try {
-        const playlistData = await getPlaylistDetails(id);
-        setPlaylist(playlistData);
-
-        // Get a random track
-        const randomTrack = await getRandomTrackFromPlaylist(id);
-        setCurrentTrack(randomTrack);
+        setLoading(true);
+        
+        if (id === 'liked-songs') {
+          setPlaylist({ name: 'Liked Songs', id: 'liked-songs' });
+          const randomTrack = await getRandomTrackFromSavedTracks();
+          setCurrentTrack(randomTrack);
+        } else {
+          const playlistData = await getPlaylistDetails(id);
+          setPlaylist(playlistData);
+          const randomTrack = await getRandomTrackFromPlaylist(id);
+          setCurrentTrack(randomTrack);
+        }
       } catch (error) {
         console.error("Failed to fetch playlist details:", error);
+        setPlaybackError('Failed to load playlist');
       } finally {
         setLoading(false);
       }
     };
 
     fetchPlaylistDetails();
+  }, [id]);
 
-    // Cleanup audio on unmount
-    return () => {
-      if (audio) {
-        audio.pause();
-      }
-    };
-  }, [audio, id]);
-
+  // Setup preview audio fallback
   useEffect(() => {
-    if (currentTrack?.preview_url) {
-      const newAudio = new Audio(currentTrack.preview_url);
-      setAudio(newAudio);
+    if (usePreviewFallback && currentTrack?.preview_url) {
+      if (audioRef.current) {
+        audioRef.current.pause();
+      }
+      
+      const audio = new Audio(currentTrack.preview_url);
+      audio.volume = 0.7;
+      audio.addEventListener('ended', () => setPlaying(false));
+      audioRef.current = audio;
     }
-  }, [currentTrack]);
+  }, [currentTrack, usePreviewFallback]);
 
-  const togglePlay = () => {
-    if (!audio) return;
-
-    if (playing) {
-      audio.pause();
-    } else {
-      audio.play();
+  const playFullTrack = async () => {
+    if (!currentTrack || !playerReady || !deviceId) {
+      setPlaybackError('Player not ready or no track selected');
+      return;
     }
 
-    setPlaying(!playing);
+    try {
+      const token = localStorage.getItem('spotify_access_token');
+      
+      // Start playback using Spotify Web API
+      const response = await fetch(`https://api.spotify.com/v1/me/player/play?device_id=${deviceId}`, {
+        method: 'PUT',
+        headers: {
+          'Authorization': `Bearer ${token}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          uris: [currentTrack.uri],
+          position_ms: 0 // Start from beginning
+        })
+      });
+
+      if (response.status === 204) {
+        console.log('Full track playback started');
+        setPlaying(true);
+        setPlaybackError(null);
+      } else if (response.status === 404) {
+        setPlaybackError('No active Spotify device found. Please open Spotify on another device first.');
+      } else {
+        const errorData = await response.json();
+        setPlaybackError(`Playback failed: ${errorData.error?.message || 'Unknown error'}`);
+      }
+    } catch (error) {
+      console.error('Error starting playback:', error);
+      setPlaybackError('Failed to start playback');
+    }
   };
 
-  useEffect(() => {
-    if (currentTrack) {
-      // If the album name is different from the track name, set to true
-      setNameEqAlbum(currentTrack.album.name !== currentTrack.name);
+  const playPreview = async () => {
+    if (!audioRef.current || !currentTrack?.preview_url) {
+      setPlaybackError('No preview available');
+      return;
     }
-  }, [currentTrack]);
 
-  const revealTrack = () => {
-    setRevealed(true);
+    try {
+      if (playing) {
+        audioRef.current.pause();
+        setPlaying(false);
+      } else {
+        await audioRef.current.play();
+        setPlaying(true);
+        setPlaybackError(null);
+      }
+    } catch (error) {
+      console.error('Preview playback error:', error);
+      setPlaybackError('Failed to play preview');
+    }
+  };
+
+  const togglePlay = async () => {
+    if (usePreviewFallback || !isPremium) {
+      await playPreview();
+    } else {
+      if (playing && playerRef.current) {
+        await playerRef.current.pause();
+        setPlaying(false);
+      } else {
+        await playFullTrack();
+      }
+    }
+  };
+
+  const pausePlayback = async () => {
+    if (usePreviewFallback && audioRef.current) {
+      audioRef.current.pause();
+    } else if (playerRef.current) {
+      await playerRef.current.pause();
+    }
+    setPlaying(false);
   };
 
   const getNextTrack = async () => {
@@ -94,149 +332,197 @@ const PlaylistView: React.FC = () => {
 
     setLoading(true);
     setRevealed(false);
-
-    if (audio) {
-      audio.pause();
-      setPlaying(false);
-    }
+    await pausePlayback();
 
     try {
-      const randomTrack = await getRandomTrackFromPlaylist(id);
+      let randomTrack;
+      if (id === 'liked-songs') {
+        randomTrack = await getRandomTrackFromSavedTracks();
+      } else {
+        randomTrack = await getRandomTrackFromPlaylist(id);
+      }
       setCurrentTrack(randomTrack);
     } catch (error) {
       console.error("Failed to get next track:", error);
+      setPlaybackError('Failed to load next track');
     } finally {
       setLoading(false);
     }
   };
 
-  // Function to format date from YYYY-MM-DD to DD.MM.YYYY
-  const formatDate = (dateString: string): string => {
-    if (!dateString) return "Unknown";
-    
-    const date = new Date(dateString);
-    const day = date.getDate().toString().padStart(2, '0');
-    const month = (date.getMonth() + 1).toString().padStart(2, '0');
-    const year = date.getFullYear();
-    
-    return `${day}.${month}.${year}`;
+  const revealTrack = () => {
+    setRevealed(true);
   };
 
+  const getYear = (dateString: string): string => {
+    if (!dateString) return "Unknown";
+    return new Date(dateString).getFullYear().toString();
+  };
+
+  useEffect(() => {
+    if (currentTrack) {
+      setNameEqAlbum(currentTrack.album.name !== currentTrack.name);
+    }
+  }, [currentTrack]);
+
   if (loading) {
-    return <div className="loading">Loading...</div>;
+    return (
+      <div className="flex justify-center items-center min-h-screen bg-zinc-900">
+        <div className="text-center">
+          <div className="animate-spin rounded-full h-16 w-16 border-b-2 border-[#18d860] mx-auto mb-4"></div>
+          <div className="text-white text-xl">Loading {id === 'liked-songs' ? 'Liked Songs' : 'playlist'}...</div>
+        </div>
+      </div>
+    );
   }
 
   if (!playlist || !currentTrack) {
     return (
-      <div className="error-container">
-        <h2>Failed to load playlist or track</h2>
-        <button onClick={() => navigate("/home")}>Back to Home</button>
+      <div className="flex justify-center items-center min-h-screen bg-zinc-900">
+        <div className="text-center text-white">
+          <h2 className="text-2xl mb-4">Failed to load content</h2>
+          <button className={defaultButtonClassName} onClick={() => navigate("/home")}>
+            Back to Home
+          </button>
+        </div>
       </div>
     );
   }
 
   return (
-    <div className="playlist-view-container">
+    <div className="playlist-view-container min-h-screen bg-zinc-900">
       <header className="playlist-header bg-gradient-to-r from-[#18181b] to-[#18d862de] py-6 shadow-lg">
         <div className="max-w-6xl mx-auto px-4 flex justify-between items-center">
           <div className="flex items-center space-x-4">
-            <img
-              src={SpotifyIcon}
-              alt="Spotify Icon"
-              className="h-14 w-14 mr-2"
-            />
+            <img src={SpotifyIcon} alt="Spotify Icon" className="h-14 w-14 mr-2" />
             <h2 className="text-2xl font-bold text-white">Which Song Is It?</h2>
           </div>
           <h1 className="text-2xl font-bold text-white">{playlist.name}</h1>
-          <button
-            className={`back-button ${defaultButtonClassName}`}
-            onClick={() => navigate("/home")}
-          >
-            Back to Playlists
+          <button className={`back-button ${defaultButtonClassName}`} onClick={() => navigate("/home")}>
+            Back to Home
           </button>
         </div>
       </header>
 
-      <div className="track-player">
-        <div
-          className={`track-cover flex justify-center ${
-            revealed ? "revealed" : ""
-          }`}
-          onClick={revealTrack}
-        >
-          {revealed ? (
-            <img
-              src={currentTrack.album.images[0]?.url || SpotifyCoverIcon}
-              alt="Album Cover"
-              className="object-cover w-4/12 h-4/12 mt-4 mb-2"
-            />
-          ) : (
-            <img
-              src={SpotifyCoverIcon}
-              alt="Hidden Album Cover"
-              className="object-cover w-4/12 h-4/12 mt-4 mb-2"
-            />
-          )}
+      {/* Playback mode indicator */}
+      <div className="bg-blue-600 text-white px-4 py-2 text-center">
+        {isPremium && playerReady ? (
+          <span>🎵 <strong>Full Song Mode:</strong> Playing complete tracks (Spotify Premium)</span>
+        ) : (
+          <span>🎵 <strong>Preview Mode:</strong> Playing 30-second previews {!isPremium ? '(Spotify Premium required for full songs)' : ''}</span>
+        )}
+      </div>
+
+      <div className="track-player py-8">
+        <div className="track-cover flex justify-center cursor-pointer mb-6">
+          <div className="relative w-80 h-80" onClick={revealTrack}>
+            {revealed ? (
+              <img
+                src={currentTrack.album.images[0]?.url || SpotifyCoverIcon}
+                alt="Album Cover"
+                className="w-full h-full object-cover rounded-lg shadow-lg hover:shadow-xl transition-shadow"
+              />
+            ) : (
+              <>
+                <img
+                  src={SpotifyCoverIcon}
+                  alt="Hidden Album Cover"
+                  className="w-full h-full object-cover rounded-lg shadow-lg"
+                />
+                <div className="absolute inset-0 flex items-center justify-center bg-black bg-opacity-50 rounded-lg">
+                  <span className="text-white text-lg font-medium">Click to reveal</span>
+                </div>
+              </>
+            )}
+          </div>
         </div>
 
-        <div className="track-controls flex justify-center items-center space-x-4 mt-2">
+        <div className="track-controls flex justify-center items-center space-x-6 mt-6">
           <button
-            className={`play-button ${playing ? "playing" : ""} ${defaultButtonClassName} h-10 flex items-center justify-center`}
+            className={`play-button ${
+              playing ? "bg-red-500 hover:bg-red-600" : "bg-[#18d860] hover:bg-[#18d860]/80"
+            } text-white h-14 w-14 flex items-center justify-center rounded-full transition-all transform hover:scale-105`}
             onClick={togglePlay}
-            disabled={!currentTrack.preview_url}
+            disabled={loading || (!currentTrack.preview_url && usePreviewFallback)}
+            title={playing ? "Pause" : (isPremium && playerReady) ? "Play Full Song" : "Play Preview"}
           >
-            {playing ? 
-              <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth="1.5" stroke="currentColor" className="size-6">
+            {playing ? (
+              <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth="2" stroke="currentColor" className="w-6 h-6">
                 <path strokeLinecap="round" strokeLinejoin="round" d="M15.75 5.25v13.5m-7.5-13.5v13.5" />
               </svg>
-            : 
-              <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" className="size-6">
-                <path stroke-linecap="round" stroke-linejoin="round" d="M5.25 5.653c0-.856.917-1.398 1.667-.986l11.54 6.347a1.125 1.125 0 0 1 0 1.972l-11.54 6.347a1.125 1.125 0 0 1-1.667-.986V5.653Z" />
+            ) : (
+              <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth="2" stroke="currentColor" className="w-7 h-7">
+                <path strokeLinecap="round" strokeLinejoin="round" d="M5.25 5.653c0-.856.917-1.398 1.667-.986l11.54 6.347a1.125 1.125 0 0 1 0 1.972l-11.54 6.347a1.125 1.125 0 0 1-1.667-.986V5.653Z" />
               </svg>
-            }
+            )}
           </button>
 
           <button
-            className={`next-button ${defaultButtonClassName}`}
+            className={`next-button ${defaultButtonClassName} px-6 py-3 text-lg disabled:opacity-50`}
             onClick={getNextTrack}
+            disabled={loading}
           >
-            Next Track
+            {loading ? 'Loading...' : 'Next Track'}
           </button>
         </div>
 
-        <div className={`track-info ${revealed ? "revealed" : "hidden"} flex flex-col items-center w-full mt-4`}>
+        {/* Status messages */}
+        {playbackError && (
+          <div className="flex justify-center mt-4">
+            <div className="bg-red-500 text-white px-4 py-2 rounded-lg text-sm max-w-md text-center">
+              {playbackError}
+            </div>
+          </div>
+        )}
+
+        {/* Track info display */}
+        <div className={`track-info ${revealed ? "revealed" : "hidden"} flex justify-center w-full mt-8`}>
           {revealed ? (
-            <div className="flex flex-col items-center space-y-4 w-6xl">
-              {/* Release Date Card - Same width as other cards */}
-              <div className="bg-[#18d860] text-[#18181b] rounded-md w-4/12 p-4 h-24 flex flex-col justify-center shadow-lg z-10 relative">
-                <span className={`${cardCategoryClassName} text-lg`}>Release Date:</span>
-                <span className="flex justify-center text-lg font-bold">{formatDate(currentTrack.album.release_date)}</span>
+            <div className="flex items-center justify-center w-full max-w-6xl">
+              <div className="flex-1 text-center px-4">
+                <div className="text-white text-sm font-medium mb-1">Artist:</div>
+                <div className="text-[#18d860] text-lg font-medium">
+                  {currentTrack.artists.map((artist, index) => (
+                    <span key={index}>
+                      {artist.name}
+                      {index < currentTrack.artists.length - 1 && ", "}
+                    </span>
+                  ))}
+                </div>
               </div>
               
-              {/* Other cards arranged around - with consistent height and width */}
-              <div className="flex justify-center w-full space-x-4">
-                <div className={`${cardClassName}`}>
-                  <span className={`${cardCategoryClassName}`}>Artist:</span>
-                  <div className="flex flex-col items-center">
-                    {currentTrack.artists.map((a) => a.name).join(", ")}
-                  </div>
+              <div className="w-px h-16 bg-[#18d860] mx-2"></div>
+              
+              <div className="flex-1 text-center px-4">
+                <div className="text-white text-sm font-medium mb-1">Release Year:</div>
+                <div className="text-[#18d860] text-2xl font-bold">
+                  {getYear(currentTrack.album.release_date)}
                 </div>
-
-                <div className={`${cardClassName}`}>
-                  <span className={`${cardCategoryClassName}`}>Song:</span>
-                  <span className="flex justify-center">{currentTrack.name}</span>
-                </div>
-                
-                {nameEqAlbum && (
-                  <div className={`${cardClassName}`}>
-                    <span className={`${cardCategoryClassName}`}>Album:</span>
-                    <span className="flex justify-center">{currentTrack.album.name}</span>
-                  </div>
-                )}
               </div>
+              
+              <div className="w-px h-16 bg-[#18d860] mx-2"></div>
+              
+              <div className="flex-1 text-center px-4">
+                <div className="text-white text-sm font-medium mb-1">Song:</div>
+                <div className="text-[#18d860] text-lg font-medium">
+                  {currentTrack.name}
+                </div>
+              </div>
+              
+              {nameEqAlbum && (
+                <>
+                  <div className="w-px h-16 bg-[#18d860] mx-2"></div>
+                  <div className="flex-1 text-center px-4">
+                    <div className="text-white text-sm font-medium mb-1">Album:</div>
+                    <div className="text-[#18d860] text-lg font-medium">
+                      {currentTrack.album.name}
+                    </div>
+                  </div>
+                </>
+              )}
             </div>
           ) : (
-            <p className="hidden-info">Track information is hidden</p>
+            <p className="hidden-info text-gray-500 italic text-lg">Track information is hidden</p>
           )}
         </div>
       </div>

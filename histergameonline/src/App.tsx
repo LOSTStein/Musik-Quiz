@@ -41,6 +41,15 @@ const App: React.FC = () => {
                 </PrivateRoute>
               } 
             />
+            {/* Add route for Liked Songs */}
+            <Route 
+              path="/favorite-songs" 
+              element={
+                <PrivateRoute>
+                  <PlaylistView />
+                </PrivateRoute>
+              } 
+            />
             <Route path="/" element={<Navigate to="/home" replace />} />
           </Routes>
         </div>
