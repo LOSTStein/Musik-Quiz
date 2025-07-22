@@ -1,10 +1,11 @@
-import React from 'react';
-import { Navigate } from 'react-router-dom';
+import React, { useState } from 'react';
+import { Navigate, Link } from 'react-router-dom';
 import { loginWithSpotify } from '../services/auth';
 import { useAuth } from '../context/AuthContext';
 
 const Login: React.FC = () => {
   const { isAuthenticated, loading } = useAuth();
+  const [consentGiven, setConsentGiven] = useState<boolean>(false);
 
   if (loading) {
     return <div className="text-center p-10">Loading...</div>;
@@ -19,12 +20,91 @@ const Login: React.FC = () => {
       <div className="bg-black/80 rounded-lg p-10 text-center text-white shadow-lg max-w-md w-11/12">
         <h1 className="text-4xl font-bold mb-5">Hitster-Online</h1>
         <p className="text-lg opacity-80 mb-8">Test your music knowledge with hidden tracks from your playlists</p>
-        <button 
-          className="bg-[#18d860] hover:bg-[rgba(24,216,98,0.82)] text-white font-semibold py-3 px-8 rounded-full transition transform hover:scale-105"
-          onClick={() => loginWithSpotify()}
-        >
-          Login with Spotify
-        </button>
+        
+        {!consentGiven ? (
+          <div className="consent-screen">
+            <div className="bg-gray-800 rounded-lg p-6 mb-6 text-left">
+              <h2 className="text-xl font-semibold mb-4 text-center text-[#18d860]">Privacy Notice</h2>
+              
+              <p className="text-sm mb-4">This app will access the following from your Spotify account:</p>
+              
+              <div className="space-y-2 mb-4">
+                <div className="flex items-center space-x-2">
+                  <span className="text-green-400">✓</span>
+                  <span className="text-sm">Your Spotify playlists</span>
+                </div>
+                <div className="flex items-center space-x-2">
+                  <span className="text-green-400">✓</span>
+                  <span className="text-sm">Your profile name and picture</span>
+                </div>
+                <div className="flex items-center space-x-2">
+                  <span className="text-green-400">✓</span>
+                  <span className="text-sm">Song metadata (names, artists, albums)</span>
+                </div>
+                <div className="flex items-center space-x-2">
+                  <span className="text-green-400">✓</span>
+                  <span className="text-sm">Your liked songs</span>
+                </div>
+              </div>
+
+              <div className="bg-green-900/30 border border-green-500/50 rounded p-3 mb-4">
+                <p className="text-xs text-green-300">
+                  <strong>Your privacy:</strong> We don't store any personal data on our servers. 
+                  All data stays in your browser and is used only for the game.
+                </p>
+              </div>
+
+              <div className="text-xs text-gray-400 space-y-1">
+                <p>• We don't track your listening habits</p>
+                <p>• We don't share your information with anyone</p>
+                <p>• You can revoke access anytime</p>
+              </div>
+            </div>
+            
+            <div className="space-y-3">
+              <button 
+                className="bg-[#18d860] hover:bg-[rgba(24,216,98,0.82)] text-white font-semibold py-3 px-8 rounded-full transition transform hover:scale-105 w-full"
+                onClick={() => setConsentGiven(true)}
+              >
+                I Understand & Continue
+              </button>
+              
+              <Link 
+                to="/privacy" 
+                className="text-[#18d860] hover:underline text-sm block"
+              >
+                Read Full Privacy Policy
+              </Link>
+            </div>
+          </div>
+        ) : (
+          <div className="login-section">
+            <div className="mb-6">
+              <div className="flex items-center justify-center space-x-2 text-sm text-gray-300 mb-4">
+                <span className="text-green-400">🔒</span>
+                <span>Secure login with Spotify</span>
+              </div>
+            </div>
+            
+            <button 
+              className="bg-[#18d860] hover:bg-[rgba(24,216,98,0.82)] text-white font-semibold py-3 px-8 rounded-full transition transform hover:scale-105 w-full mb-4"
+              onClick={() => loginWithSpotify()}
+            >
+              Login with Spotify
+            </button>
+            
+            <button 
+              className="text-gray-400 hover:text-white text-sm underline"
+              onClick={() => setConsentGiven(false)}
+            >
+              ← Back to Privacy Notice
+            </button>
+          </div>
+        )}
+        
+        <div className="mt-6 text-xs text-gray-500">
+          <p>Personal project • Not affiliated with Spotify</p>
+        </div>
       </div>
     </div>
   );

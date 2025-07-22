@@ -5,6 +5,7 @@ import AlbumView from './pages/AlbumView';
 import Callback from './pages/Callback';
 import Home from './pages/Home';
 import Login from './pages/Login';
+import Privacy from './pages/Privacy';
 import PlaylistView from './pages/PlaylistView';
 import PrivateRoute from './components/PrivateRoute';
 import React from 'react';
@@ -16,6 +17,7 @@ const App: React.FC = () => {
         <div className="App">
           <Routes>
             <Route path="/login" element={<Login />} />
+            <Route path="/privacy" element={<Privacy />} />
             <Route path="/callback" element={<Callback />} />
             <Route 
               path="/home" 
@@ -43,7 +45,7 @@ const App: React.FC = () => {
             />
             {/* Add route for Liked Songs */}
             <Route 
-              path="/favorite-songs" 
+              path="/liked-songs" 
               element={
                 <PrivateRoute>
                   <PlaylistView />

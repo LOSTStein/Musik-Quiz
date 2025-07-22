@@ -394,24 +394,33 @@ const PlaylistView: React.FC = () => {
       <header className="playlist-header bg-gradient-to-r from-[#18181b] to-[#18d862de] py-6 shadow-lg">
         <div className="max-w-6xl mx-auto px-4 flex justify-between items-center">
           <div className="flex items-center space-x-4">
-            <img src={SpotifyIcon} alt="Spotify Icon" className="h-14 w-14 mr-2" />
-            <h2 className="text-2xl font-bold text-white">Which Song Is It?</h2>
+            <img
+              src={SpotifyIcon}
+              alt="Spotify Icon"
+              className="h-14 w-14 mr-2"
+            />
+            {/* Hide "Which Song Is It?" on mobile devices */}
+            <h2 className="text-2xl font-bold text-white hidden md:block">Which Song Is It?</h2>
           </div>
-          <h1 className="text-2xl font-bold text-white">{playlist.name}</h1>
-          <button className={`back-button ${defaultButtonClassName}`} onClick={() => navigate("/home")}>
+          <h1 className="text-2xl font-bold text-white text-center flex-1 md:flex-initial">{playlist.name}</h1>
+          <button
+            className={`back-button ${defaultButtonClassName} hidden sm:block`}
+            onClick={() => navigate("/home")}
+          >
             Back to Home
+          </button>
+          {/* Mobile back button - just an icon */}
+          <button
+            className={`back-button-mobile ${defaultButtonClassName} sm:hidden w-12 h-12 p-0 flex items-center justify-center`}
+            onClick={() => navigate("/home")}
+            title="Back to Home"
+          >
+            <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth="2" stroke="currentColor" className="w-5 h-5">
+              <path strokeLinecap="round" strokeLinejoin="round" d="M10.5 19.5L3 12m0 0l7.5-7.5M3 12h18" />
+            </svg>
           </button>
         </div>
       </header>
-
-      {/* Playback mode indicator */}
-      <div className="bg-blue-600 text-white px-4 py-2 text-center">
-        {isPremium && playerReady ? (
-          <span>🎵 <strong>Full Song Mode:</strong> Playing complete tracks (Spotify Premium)</span>
-        ) : (
-          <span>🎵 <strong>Preview Mode:</strong> Playing 30-second previews {!isPremium ? '(Spotify Premium required for full songs)' : ''}</span>
-        )}
-      </div>
 
       <div className="track-player py-8">
         <div className="track-cover flex justify-center cursor-pointer mb-6">
@@ -466,19 +475,11 @@ const PlaylistView: React.FC = () => {
           </button>
         </div>
 
-        {/* Status messages */}
-        {playbackError && (
-          <div className="flex justify-center mt-4">
-            <div className="bg-red-500 text-white px-4 py-2 rounded-lg text-sm max-w-md text-center">
-              {playbackError}
-            </div>
-          </div>
-        )}
-
         {/* Track info display */}
         <div className={`track-info ${revealed ? "revealed" : "hidden"} flex justify-center w-full mt-8`}>
           {revealed ? (
             <div className="flex items-center justify-center w-full max-w-6xl">
+              {/* Artist */}
               <div className="flex-1 text-center px-4">
                 <div className="text-white text-sm font-medium mb-1">Artist:</div>
                 <div className="text-[#18d860] text-lg font-medium">
@@ -491,8 +492,10 @@ const PlaylistView: React.FC = () => {
                 </div>
               </div>
               
+              {/* Separator */}
               <div className="w-px h-16 bg-[#18d860] mx-2"></div>
               
+              {/* Release Year - Bigger and in the middle */}
               <div className="flex-1 text-center px-4">
                 <div className="text-white text-sm font-medium mb-1">Release Year:</div>
                 <div className="text-[#18d860] text-2xl font-bold">
@@ -500,8 +503,10 @@ const PlaylistView: React.FC = () => {
                 </div>
               </div>
               
+              {/* Separator */}
               <div className="w-px h-16 bg-[#18d860] mx-2"></div>
               
+              {/* Song */}
               <div className="flex-1 text-center px-4">
                 <div className="text-white text-sm font-medium mb-1">Song:</div>
                 <div className="text-[#18d860] text-lg font-medium">
@@ -509,10 +514,14 @@ const PlaylistView: React.FC = () => {
                 </div>
               </div>
               
+              {/* Album (Hidden on mobile - only show on desktop when different from song name) */}
               {nameEqAlbum && (
                 <>
-                  <div className="w-px h-16 bg-[#18d860] mx-2"></div>
-                  <div className="flex-1 text-center px-4">
+                  {/* Separator - Hidden on mobile */}
+                  <div className="w-px h-16 bg-[#18d860] mx-2 hidden md:block"></div>
+                  
+                  {/* Album info - Hidden on mobile */}
+                  <div className="flex-1 text-center px-4 hidden md:block">
                     <div className="text-white text-sm font-medium mb-1">Album:</div>
                     <div className="text-[#18d860] text-lg font-medium">
                       {currentTrack.album.name}
