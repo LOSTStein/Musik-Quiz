@@ -1,4 +1,4 @@
-// src/pages/AlbumView.tsx
+// src/pages/AlbumView.tsx - Fixed version with proper pause functionality
 import {
   getAlbumDetails,
   getRandomTrackFromAlbum,
@@ -64,27 +64,55 @@ const AlbumView: React.FC = () => {
     return () => {
       if (audio) {
         audio.pause();
+        setPlaying(false);
       }
     };
-  }, [audio, id]);
+  }, [id]); // Removed audio from dependency array to prevent infinite loop
 
+  // Create audio element when track changes
   useEffect(() => {
     if (currentTrack?.preview_url) {
+      // Clean up previous audio
+      if (audio) {
+        audio.pause();
+        setPlaying(false);
+      }
+
       const newAudio = new Audio(currentTrack.preview_url);
+      newAudio.volume = 0.7;
+      
+      // Add event listeners
+      newAudio.addEventListener('ended', () => {
+        setPlaying(false);
+      });
+      
+      newAudio.addEventListener('error', () => {
+        console.error('Audio playback error');
+        setPlaying(false);
+      });
+
       setAudio(newAudio);
     }
   }, [currentTrack]);
 
-  const togglePlay = () => {
-    if (!audio) return;
+  // FIXED: Proper toggle play function
+  const togglePlay = async () => {
+    if (!audio || !currentTrack?.preview_url) return;
 
-    if (playing) {
-      audio.pause();
-    } else {
-      audio.play();
+    try {
+      if (playing) {
+        // Pause the current audio
+        audio.pause();
+        setPlaying(false);
+      } else {
+        // Play the audio
+        await audio.play();
+        setPlaying(true);
+      }
+    } catch (error) {
+      console.error('Audio playback error:', error);
+      setPlaying(false);
     }
-
-    setPlaying(!playing);
   };
 
   const revealTrack = () => {
@@ -97,6 +125,7 @@ const AlbumView: React.FC = () => {
     setLoading(true);
     setRevealed(false);
 
+    // Stop current audio
     if (audio) {
       audio.pause();
       setPlaying(false);
@@ -133,20 +162,31 @@ const AlbumView: React.FC = () => {
   };
 
   if (loading) {
-    return <div className="loading">Loading...</div>;
+    return (
+      <div className="flex justify-center items-center min-h-screen bg-zinc-900">
+        <div className="text-white">Loading...</div>
+      </div>
+    );
   }
 
   if (!album || !currentTrack) {
     return (
-      <div className="error-container">
-        <h2>Failed to load album or track</h2>
-        <button onClick={() => navigate("/home")}>Back to Home</button>
+      <div className="flex justify-center items-center min-h-screen bg-zinc-900">
+        <div className="text-center text-white">
+          <h2 className="text-2xl mb-4">Failed to load album or track</h2>
+          <button 
+            className={defaultButtonClassName}
+            onClick={() => navigate("/home")}
+          >
+            Back to Home
+          </button>
+        </div>
       </div>
     );
   }
 
   return (
-    <div className="playlist-view-container">
+    <div className="playlist-view-container min-h-screen bg-zinc-900">
       <header className="playlist-header bg-gradient-to-r from-[#18181b] to-[#18d862de] py-6 shadow-lg">
         <div className="max-w-6xl mx-auto px-4 flex justify-between items-center">
           <div className="flex items-center space-x-4">
@@ -159,7 +199,7 @@ const AlbumView: React.FC = () => {
           </div>
           <h1 className="text-2xl font-bold text-white">{album.name}</h1>
           <button
-            className={`back-button ${defaultButtonClassName}`}
+            className={defaultButtonClassName}
             onClick={() => navigate("/home")}
           >
             Back to Home
@@ -167,90 +207,119 @@ const AlbumView: React.FC = () => {
         </div>
       </header>
 
-      <div className="track-player">
-        <div
-          className={`track-cover flex justify-center ${
-            revealed ? "revealed" : ""
-          }`}
-          onClick={revealTrack}
-        >
-          {revealed ? (
-            <img
-              src={currentTrack.album.images[0]?.url || SpotifyCoverIcon}
-              alt="Album Cover"className="object-cover w-4/12 h-4/12"
-           />
-         ) : (
-           <img
-             src={SpotifyCoverIcon}
-             alt="Hidden Album Cover"
-             className="object-cover w-4/12 h-4/12"
-           />
-         )}
-       </div>
+      <main className="track-player py-8">
+        {/* Album Cover */}
+        <div className="flex justify-center mb-6">
+          <div
+            className={`track-cover cursor-pointer transition-all duration-300 ${
+              revealed ? "opacity-100" : "opacity-90 hover:opacity-100"
+            }`}
+            onClick={revealTrack}
+          >
+            {revealed ? (
+              <img
+                src={currentTrack.album.images[0]?.url || SpotifyCoverIcon}
+                alt="Album Cover"
+                className="object-cover w-80 h-80 rounded-lg shadow-lg"
+              />
+            ) : (
+              <img
+                src={SpotifyCoverIcon}
+                alt="Hidden Album Cover"
+                className="object-cover w-80 h-80 rounded-lg shadow-lg"
+              />
+            )}
+          </div>
+        </div>
 
-       <div className="track-controls flex justify-center items-center space-x-4 mt-2">
-         <button
-           className={`play-button ${playing ? "playing" : ""} ${defaultButtonClassName} h-10 flex items-center justify-center`}
-           onClick={togglePlay}
-           disabled={!currentTrack.preview_url}
-         >
-           {playing ? 
-             <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth="1.5" stroke="currentColor" className="size-6">
-               <path strokeLinecap="round" strokeLinejoin="round" d="M15.75 5.25v13.5m-7.5-13.5v13.5" />
-             </svg>
-           : 
-             <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" className="size-6">
-               <path stroke-linecap="round" stroke-linejoin="round" d="M5.25 5.653c0-.856.917-1.398 1.667-.986l11.54 6.347a1.125 1.125 0 0 1 0 1.972l-11.54 6.347a1.125 1.125 0 0 1-1.667-.986V5.653Z" />
-             </svg>
-           }
-         </button>
+        {/* Game Controls */}
+        <div className="track-controls flex justify-center items-center space-x-6 mt-6">
+          <button
+            className={`play-button ${
+              playing ? "playing" : ""
+            } ${defaultButtonClassName} h-12 w-12 flex items-center justify-center rounded-full`}
+            onClick={togglePlay}
+            disabled={!currentTrack.preview_url}
+            title={playing ? "Pause" : "Play"}
+          >
+            {playing ? (
+              <svg 
+                xmlns="http://www.w3.org/2000/svg" 
+                fill="none" 
+                viewBox="0 0 24 24" 
+                strokeWidth="2" 
+                stroke="currentColor" 
+                className="w-6 h-6"
+              >
+                <path strokeLinecap="round" strokeLinejoin="round" d="M15.75 5.25v13.5m-7.5-13.5v13.5" />
+              </svg>
+            ) : (
+              <svg 
+                xmlns="http://www.w3.org/2000/svg" 
+                fill="none" 
+                viewBox="0 0 24 24" 
+                strokeWidth="2" 
+                stroke="currentColor" 
+                className="w-6 h-6"
+              >
+                <path strokeLinecap="round" strokeLinejoin="round" d="M5.25 5.653c0-.856.917-1.398 1.667-.986l11.54 6.347a1.125 1.125 0 0 1 0 1.972l-11.54 6.347a1.125 1.125 0 0 1-1.667-.986V5.653Z" />
+              </svg>
+            )}
+          </button>
 
-         <button
-           className={`next-button ${defaultButtonClassName}`}
-           onClick={getNextTrack}
-         >
-           Next Track
-         </button>
-       </div>
+          <button
+            className={`next-button ${defaultButtonClassName}`}
+            onClick={getNextTrack}
+            disabled={loading}
+          >
+            {loading ? "Loading..." : "Next Track"}
+          </button>
+        </div>
 
-       <div className={`track-info ${revealed ? "revealed" : "hidden"} flex flex-col items-center w-full mt-4`}>
-         {revealed ? (
-           <div className="flex flex-col items-center space-y-4 w-full max-w-6xl">
-             {/* Release Date Card - Same styling as PlaylistView */}
-             <div className="bg-[#18d860] text-[#18181b] rounded-md w-4/12 p-4 h-24 flex flex-col justify-center shadow-lg z-10 relative">
-               <span className="font-medium flex justify-center text-lg">Release Date:</span>
-               <span className="flex justify-center text-lg font-bold">{formatDate(currentTrack.album.release_date)}</span>
-             </div>
-             
-             {/* Other cards arranged around - with consistent height and width */}
-             <div className="flex justify-center w-full space-x-4">
-               <div className="bg-[#18d860] text-[#18181b] rounded-md w-4/12 p-4 m-1 h-24 flex flex-col justify-center">
-                 <span className="font-medium flex justify-center">Artist:</span>
-                 <div className="flex flex-col items-center">
-                   {currentTrack.artists.map((artist, index) => (
-                     <span key={index} className="text-center">{artist.name}</span>
-                   ))}
-                 </div>
-               </div>
+        {/* No Preview Warning */}
+        {!currentTrack.preview_url && (
+          <div className="flex justify-center mt-4">
+            <div className="bg-yellow-500 text-black px-4 py-2 rounded-lg text-sm max-w-md text-center">
+              No 30-second preview available for this track
+            </div>
+          </div>
+        )}
 
-               <div className="bg-[#18d860] text-[#18181b] rounded-md w-4/12 p-4 m-1 h-24 flex flex-col justify-center">
-                 <span className="font-medium flex justify-center">Song:</span>
-                 <span className="flex justify-center">{currentTrack.name}</span>
-               </div>
-               
-               <div className="bg-[#18d860] text-[#18181b] rounded-md w-4/12 p-4 m-1 h-24 flex flex-col justify-center">
-                 <span className="font-medium flex justify-center">Album:</span>
-                 <span className="flex justify-center">{currentTrack.album.name}</span>
-               </div>
-             </div>
-           </div>
-         ) : (
-           <p className="hidden-info">Track information is hidden</p>
-         )}
-       </div>
-     </div>
-   </div>
- );
+        {/* Track Information */}
+        {revealed && (
+          <div className="track-info flex justify-center w-full mt-8">
+            <div className="bg-[#18181b] rounded-lg p-6 max-w-4xl w-full mx-4">
+              <div className="grid grid-cols-1 md:grid-cols-4 gap-4 text-center">
+                <div className="track-info-item">
+                  <h3 className="text-[#18d860] font-semibold text-lg mb-2">Song</h3>
+                  <p className="text-white text-base">{currentTrack.name}</p>
+                </div>
+                
+                <div className="track-info-item">
+                  <h3 className="text-[#18d860] font-semibold text-lg mb-2">Artist</h3>
+                  <p className="text-white text-base">
+                    {currentTrack.artists.map(artist => artist.name).join(", ")}
+                  </p>
+                </div>
+                
+                <div className="track-info-item">
+                  <h3 className="text-[#18d860] font-semibold text-lg mb-2">Album</h3>
+                  <p className="text-white text-base">{currentTrack.album.name}</p>
+                </div>
+                
+                <div className="track-info-item">
+                  <h3 className="text-[#18d860] font-semibold text-lg mb-2">Release Date</h3>
+                  <p className="text-white text-xl font-bold">
+                    {formatDate(currentTrack.album.release_date)}
+                  </p>
+                </div>
+              </div>
+            </div>
+          </div>
+        )}
+      </main>
+    </div>
+  );
 };
 
 export default AlbumView;
