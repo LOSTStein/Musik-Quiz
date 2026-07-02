@@ -1,12 +1,11 @@
 import './App.css';
 import { AuthProvider } from './context/AuthContext';
 import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router-dom';
-import AlbumView from './pages/AlbumView';
 import Callback from './pages/Callback';
+import GameView from './pages/GameView';
 import Home from './pages/Home';
 import Login from './pages/Login';
 import Privacy from './pages/Privacy';
-import PlaylistView from './pages/PlaylistView';
 import PrivateRoute from './components/PrivateRoute';
 import React from 'react';
 
@@ -27,30 +26,29 @@ const App: React.FC = () => {
                 </PrivateRoute>
               } 
             />
-            <Route 
-              path="/playlist/:id" 
+            <Route
+              path="/playlist/:id"
               element={
                 <PrivateRoute>
-                  <PlaylistView />
+                  <GameView sourceKind="playlist" />
                 </PrivateRoute>
-              } 
+              }
             />
-            <Route 
-              path="/album/:id" 
+            <Route
+              path="/album/:id"
               element={
                 <PrivateRoute>
-                  <AlbumView />
+                  <GameView sourceKind="album" />
                 </PrivateRoute>
-              } 
+              }
             />
-            {/* Add route for Liked Songs */}
-            <Route 
-              path="/liked-songs" 
+            <Route
+              path="/liked-songs"
               element={
                 <PrivateRoute>
-                  <PlaylistView />
+                  <GameView sourceKind="liked" />
                 </PrivateRoute>
-              } 
+              }
             />
             <Route path="/" element={<Navigate to="/home" replace />} />
           </Routes>
