@@ -234,3 +234,6 @@ export interface SpotifyDevice {
 
 export const getAvailableDevices = async (): Promise<SpotifyDevice[]> =>
   (await api.get('/me/player/devices')).data.devices ?? [];
+
+export const pausePlayback = (deviceId?: string): Promise<unknown> =>
+  api.put('/me/player/pause', null, deviceId ? { params: { device_id: deviceId } } : undefined);

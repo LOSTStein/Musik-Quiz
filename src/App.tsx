@@ -12,7 +12,8 @@ import React from 'react';
 const App: React.FC = () => {
   return (
     <AuthProvider>
-      <Router>
+      {/* future flags: opt in to v7 behavior now and silence the upgrade warnings */}
+      <Router future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
         <div className="App">
           <Routes>
             <Route path="/login" element={<Login />} />

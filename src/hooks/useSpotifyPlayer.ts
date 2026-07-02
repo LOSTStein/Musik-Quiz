@@ -1,6 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useAuth } from '../context/AuthContext';
-import { getAvailableDevices, startPlayback, transferPlayback } from '../services/spotifyApi';
+import {
+  getAvailableDevices,
+  pausePlayback,
+  startPlayback,
+  transferPlayback,
+} from '../services/spotifyApi';
 import { getAccessToken } from '../services/tokenStorage';
 import { Track } from '../types/spotify';
 
@@ -9,6 +14,8 @@ interface SpotifyPlayer {
   connect: () => Promise<boolean>;
   disconnect: () => void;
   pause: () => Promise<void>;
+  /** Unlocks the playback element in browsers with strict gesture policies (Safari, mobile). */
+  activateElement?: () => Promise<void>;
   addListener: (event: string, callback: (data: any) => void) => boolean;
 }
 
@@ -29,31 +36,15 @@ const SDK_URL = 'https://sdk.scdn.co/spotify-player.js';
 const PLAYER_NAME = 'Hitster Game Player';
 const VOLUME = 0.7;
 
-/**
- * Diagnoses a persistent 404 from the play endpoint by checking whether the
- * SDK device ever registered with Spotify's Web API.
- */
-const describeDeviceProblem = async (deviceId: string): Promise<string> => {
-  try {
-    const devices = await getAvailableDevices();
-    console.error(`Game player device ${deviceId} rejected. Spotify device list:`, devices);
-
-    if (!devices.some((device) => device.id === deviceId)) {
-      return devices.length === 0
-        ? 'Spotify reports no available playback devices. This browser may not support the ' +
-            'Spotify playback SDK — please try Chrome or Firefox.'
-        : 'The game player did not register with Spotify. Refresh the page, or try Chrome or Firefox.';
-    }
-
-    return 'Spotify did not find the game player. Refresh the page and try again.';
-  } catch {
-    return 'Spotify did not find the game player. Refresh the page and try again.';
-  }
-};
+const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 /**
- * Plays the current track: full songs via the Web Playback SDK for premium
- * accounts, 30-second previews otherwise (or when the SDK fails).
+ * Plays the current track for premium accounts via a device cascade:
+ *   1. the in-browser SDK player (Chrome/Firefox/Edge),
+ *   2. any other Spotify Connect device (desktop app, phone) — the reliable
+ *      path on Safari, where the SDK device often never registers,
+ *   3. the 30-second preview as a last resort.
+ * Non-premium accounts always get the preview.
  */
 export const useSpotifyPlayer = (track: Track | null) => {
   const { user } = useAuth();
@@ -62,13 +53,14 @@ export const useSpotifyPlayer = (track: Track | null) => {
   const [playing, setPlaying] = useState<boolean>(false);
   const [playerReady, setPlayerReady] = useState<boolean>(false);
   const [deviceId, setDeviceId] = useState<string | null>(null);
-  const [sdkFailed, setSdkFailed] = useState<boolean>(false);
   const [playbackError, setPlaybackError] = useState<string | null>(null);
 
   const playerRef = useRef<SpotifyPlayer | null>(null);
   const audioRef = useRef<HTMLAudioElement | null>(null);
+  // Set when playback runs on another Spotify Connect device (Safari path)
+  const remoteDeviceRef = useRef<string | null>(null);
 
-  const usingPreview = !isPremium || sdkFailed || !playerReady;
+  const usingPreview = !isPremium;
 
   // SDK lifecycle (premium accounts only)
   useEffect(() => {
@@ -88,13 +80,12 @@ export const useSpotifyPlayer = (track: Track | null) => {
 
       const fail = (message: string) => {
         console.error('Spotify player error:', message);
-        setSdkFailed(true);
+        setPlayerReady(false);
       };
 
       player.addListener('ready', ({ device_id }) => {
         setDeviceId(device_id);
         setPlayerReady(true);
-        setPlaybackError(null);
       });
       player.addListener('not_ready', () => setPlayerReady(false));
       player.addListener('player_state_changed', (state) => {
@@ -163,77 +154,121 @@ export const useSpotifyPlayer = (track: Track | null) => {
       console.error('Failed to pause player:', error);
     }
 
+    if (remoteDeviceRef.current) {
+      try {
+        await pausePlayback(remoteDeviceRef.current);
+      } catch (error) {
+        console.error('Failed to pause remote device:', error);
+      }
+    }
+
     setPlaying(false);
   }, []);
 
-  const playFull = async () => {
-    if (!deviceId || !track) return;
-
-    // A freshly connected SDK device can take a few seconds to register with
-    // the Web API, in which case the play call 404s ("Device not found").
-    // Transfer playback to our device and retry before giving up.
-    const MAX_ATTEMPTS = 3;
-
-    for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
-      try {
-        await startPlayback(deviceId, track.uri);
-        setPlaying(true);
-        setPlaybackError(null);
-        return;
-      } catch (error: any) {
-        const status = error?.response?.status;
-        const spotifyMessage = error?.response?.data?.error?.message;
-
-        if (status === 404 && attempt < MAX_ATTEMPTS) {
-          try {
-            await transferPlayback(deviceId);
-          } catch {
-            // The retried play call below reports the real problem
-          }
-          await new Promise((resolve) => setTimeout(resolve, attempt * 1000));
-          continue;
-        }
-
-        if (status === 404) {
-          setPlaybackError(await describeDeviceProblem(deviceId));
-        } else if (status === 403) {
-          setPlaybackError(
-            `Playback not permitted${spotifyMessage ? ` (${spotifyMessage})` : ''}. ` +
-              'Try logging out and back in to grant the playback permission.'
-          );
-        } else {
-          setPlaybackError(`Playback failed: ${spotifyMessage ?? 'Unknown error'}`);
-        }
-
-        return;
-      }
-    }
-  };
-
-  const playPreview = async () => {
-    if (!audioRef.current) {
-      setPlaybackError('No preview available for this track');
-      return;
-    }
+  const playPreview = async (): Promise<boolean> => {
+    if (!audioRef.current) return false;
 
     try {
       await audioRef.current.play();
       setPlaying(true);
       setPlaybackError(null);
+      return true;
     } catch (error) {
       console.error('Preview playback error:', error);
-      setPlaybackError('Failed to play preview');
+      return false;
+    }
+  };
+
+  const tryStartPlayback = async (targetDeviceId: string, trackUri: string): Promise<boolean> => {
+    try {
+      await startPlayback(targetDeviceId, trackUri);
+      setPlaying(true);
+      setPlaybackError(null);
+      return true;
+    } catch (error: any) {
+      const status = error?.response?.status;
+      const spotifyMessage = error?.response?.data?.error?.message;
+
+      // 404 = this device is unknown to Spotify; the caller tries the next one
+      if (status === 404) return false;
+
+      if (status === 403) {
+        setPlaybackError(
+          `Playback not permitted${spotifyMessage ? ` (${spotifyMessage})` : ''}. ` +
+            'Try logging out and back in to grant the playback permission.'
+        );
+      } else {
+        setPlaybackError(`Playback failed: ${spotifyMessage ?? 'Unknown error'}`);
+      }
+
+      throw error;
+    }
+  };
+
+  const playFull = async () => {
+    if (!track) return;
+
+    try {
+      // 1. In-browser SDK player, with one transfer+retry for registration lag
+      if (playerReady && deviceId) {
+        if (await tryStartPlayback(deviceId, track.uri)) {
+          remoteDeviceRef.current = null;
+          return;
+        }
+
+        try {
+          await transferPlayback(deviceId);
+          await wait(1000);
+
+          if (await tryStartPlayback(deviceId, track.uri)) {
+            remoteDeviceRef.current = null;
+            return;
+          }
+        } catch {
+          // Transfer failed for the same reason — continue with the fallback
+        }
+      }
+
+      // 2. Any other Spotify Connect device (desktop app, phone, speaker)
+      const devices = await getAvailableDevices();
+      const fallback =
+        devices.find((device) => device.is_active && device.id && device.id !== deviceId) ??
+        devices.find((device) => device.id && device.id !== deviceId);
+
+      if (fallback?.id && (await tryStartPlayback(fallback.id, track.uri))) {
+        remoteDeviceRef.current = fallback.id;
+        return;
+      }
+
+      // 3. Last resort: the 30-second preview
+      if (await playPreview()) return;
+
+      setPlaybackError(
+        'No playback device available. Open Spotify on this computer or your phone, then press play again.'
+      );
+    } catch {
+      // tryStartPlayback already set a specific error message
     }
   };
 
   const togglePlay = async () => {
     if (playing) {
       await stop();
-    } else if (usingPreview) {
-      await playPreview();
-    } else {
-      await playFull();
+      return;
     }
+
+    if (usingPreview) {
+      if (!(await playPreview())) {
+        setPlaybackError('No preview available for this track');
+      }
+      return;
+    }
+
+    // Safari and mobile browsers require unlocking the playback element
+    // synchronously within a user gesture
+    playerRef.current?.activateElement?.().catch(() => {});
+
+    await playFull();
   };
 
   const canPlay = usingPreview ? Boolean(track?.preview_url) : true;
