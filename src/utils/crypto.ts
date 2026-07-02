@@ -10,11 +10,11 @@ export const hashString = async (str: string) => {
   const encoder = new TextEncoder();
   const data = encoder.encode(str);
   const hashBuffer = await crypto.subtle.digest('SHA-256', data);
-  
+
   // Convert to base64url
   const hashArray = Array.from(new Uint8Array(hashBuffer));
   const hashBase64 = btoa(String.fromCharCode(...hashArray));
-  
+
   return hashBase64
     .replace(/=/g, '')
     .replace(/\+/g, '-')

@@ -1,64 +1,47 @@
-import { generateRandomString, hashString } from '../utils';
+import {
+  SPOTIFY_AUTH_ENDPOINT,
+  SPOTIFY_CLIENT_ID,
+  SPOTIFY_REDIRECT_URI,
+  SPOTIFY_SCOPES,
+  SPOTIFY_TOKEN_ENDPOINT,
+} from '../config';
+import {
+  clearTokens,
+  getRefreshToken,
+  storeCodeVerifier,
+  storeTokens,
+  takeCodeVerifier,
+} from './tokenStorage';
+import { generateRandomString, hashString } from '../utils/crypto';
 
-const CLIENT_ID = '19dbeb5d49504870a620a5f93c3c58f0';
-const REDIRECT_URI = 'http://127.0.0.1:3000/callback';
-const AUTH_ENDPOINT = 'https://accounts.spotify.com/authorize';
-const SCOPES = [
-  'user-read-private',
-  'user-read-email',
-  'playlist-read-private',
-  'playlist-read-collaborative',
-  'streaming',
-  'user-library-read',
-];
+/** Starts the PKCE authorization flow by redirecting to Spotify. */
+export const loginWithSpotify = async (): Promise<void> => {
+  // Start from a clean slate — a login attempt invalidates any previous session
+  clearTokens();
 
-export const loginWithSpotify = async () => {
-  console.log('Initiating Spotify login...');
-  
-  // Clear any existing auth data before starting new login
-  localStorage.removeItem('spotify_access_token');
-  localStorage.removeItem('spotify_refresh_token');
-  localStorage.removeItem('spotify_token_expiry');
-  
-  // PKCE Auth Flow
   const codeVerifier = generateRandomString(64);
   const codeChallenge = await hashString(codeVerifier);
-  
-  // Store code verifier in local storage to use later
-  localStorage.setItem('code_verifier', codeVerifier);
-  
-  // Build authorization URL
-  const authUrl = new URL(AUTH_ENDPOINT);
-  authUrl.searchParams.append('client_id', CLIENT_ID);
+  storeCodeVerifier(codeVerifier);
+
+  const authUrl = new URL(SPOTIFY_AUTH_ENDPOINT);
+  authUrl.searchParams.append('client_id', SPOTIFY_CLIENT_ID);
   authUrl.searchParams.append('response_type', 'code');
-  authUrl.searchParams.append('redirect_uri', REDIRECT_URI);
-  authUrl.searchParams.append('scope', SCOPES.join(' '));
+  authUrl.searchParams.append('redirect_uri', SPOTIFY_REDIRECT_URI);
+  authUrl.searchParams.append('scope', SPOTIFY_SCOPES.join(' '));
   authUrl.searchParams.append('code_challenge_method', 'S256');
   authUrl.searchParams.append('code_challenge', codeChallenge);
 
-  // Redirect to Spotify login
   window.location.href = authUrl.toString();
-};
-
-const storeTokens = (data: { access_token: string; expires_in: number; refresh_token?: string }) => {
-  const expiryTime = Date.now() + data.expires_in * 1000;
-
-  localStorage.setItem('spotify_access_token', data.access_token);
-  localStorage.setItem('spotify_token_expiry', expiryTime.toString());
-
-  if (data.refresh_token) {
-    localStorage.setItem('spotify_refresh_token', data.refresh_token);
-  }
 };
 
 const requestTokens = async (params: Record<string, string>): Promise<boolean> => {
   try {
-    const response = await fetch('https://accounts.spotify.com/api/token', {
+    const response = await fetch(SPOTIFY_TOKEN_ENDPOINT, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/x-www-form-urlencoded',
       },
-      body: new URLSearchParams({ client_id: CLIENT_ID, ...params }),
+      body: new URLSearchParams({ client_id: SPOTIFY_CLIENT_ID, ...params }),
     });
 
     const data = await response.json();
@@ -76,21 +59,19 @@ const requestTokens = async (params: Record<string, string>): Promise<boolean> =
   }
 };
 
-export const handleCallback = async (code: string): Promise<boolean> => {
-  const codeVerifier = localStorage.getItem('code_verifier');
+/** Exchanges the authorization code for tokens. The code is single-use. */
+export const handleCallback = (code: string): Promise<boolean> => {
+  const codeVerifier = takeCodeVerifier();
 
   if (!codeVerifier) {
-    console.error('No code verifier found in localStorage');
-    return false;
+    console.error('No PKCE code verifier found — login must be restarted');
+    return Promise.resolve(false);
   }
-
-  // The verifier is single-use: a failed exchange requires a fresh login anyway.
-  localStorage.removeItem('code_verifier');
 
   return requestTokens({
     grant_type: 'authorization_code',
     code,
-    redirect_uri: REDIRECT_URI,
+    redirect_uri: SPOTIFY_REDIRECT_URI,
     code_verifier: codeVerifier,
   });
 };
@@ -101,7 +82,7 @@ let refreshPromise: Promise<boolean> | null = null;
 
 export const refreshAccessToken = (): Promise<boolean> => {
   if (!refreshPromise) {
-    const refreshToken = localStorage.getItem('spotify_refresh_token');
+    const refreshToken = getRefreshToken();
 
     if (!refreshToken) {
       return Promise.resolve(false);

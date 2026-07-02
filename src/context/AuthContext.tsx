@@ -1,43 +1,36 @@
 import React, { createContext, useState, useEffect, useContext, useCallback } from 'react';
 import { getUserProfile } from '../services/spotify';
 import { refreshAccessToken } from '../services/auth';
+import { clearTokens, hasAccessToken, isAccessTokenExpired } from '../services/tokenStorage';
+import { UserProfile } from '../types/spotify';
 
 interface AuthContextType {
   isAuthenticated: boolean;
-  user: any | null;
+  user: UserProfile | null;
   loading: boolean;
   logout: () => void;
-  checkAuthStatus: () => Promise<void>; // Add manual check function
+  checkAuthStatus: () => Promise<void>;
 }
 
-const AuthContext = createContext<AuthContextType>({
-  isAuthenticated: false,
-  user: null,
-  loading: true,
-  logout: () => {},
-  checkAuthStatus: async () => {},
-});
+const AuthContext = createContext<AuthContextType | null>(null);
 
-export const useAuth = () => useContext(AuthContext);
+export const useAuth = (): AuthContextType => {
+  const context = useContext(AuthContext);
 
-const clearAllData = () => {
-  localStorage.removeItem('spotify_access_token');
-  localStorage.removeItem('spotify_refresh_token');
-  localStorage.removeItem('spotify_token_expiry');
-  localStorage.removeItem('user_consent');
-  sessionStorage.clear();
+  if (!context) {
+    throw new Error('useAuth must be used within an AuthProvider');
+  }
+
+  return context;
 };
 
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [isAuthenticated, setIsAuthenticated] = useState<boolean>(false);
-  const [user, setUser] = useState<any | null>(null);
+  const [user, setUser] = useState<UserProfile | null>(null);
   const [loading, setLoading] = useState<boolean>(true);
 
   const checkAuthStatus = useCallback(async () => {
-    const token = localStorage.getItem('spotify_access_token');
-    const expiry = localStorage.getItem('spotify_token_expiry');
-
-    if (!token) {
+    if (!hasAccessToken()) {
       setIsAuthenticated(false);
       setUser(null);
       setLoading(false);
@@ -46,11 +39,11 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
     // An expired access token is normal — try to refresh it instead of
     // logging the user out. Only a failed refresh ends the session.
-    if (expiry && Date.now() > parseInt(expiry, 10)) {
+    if (isAccessTokenExpired()) {
       const refreshed = await refreshAccessToken();
 
       if (!refreshed) {
-        clearAllData();
+        clearTokens();
         setIsAuthenticated(false);
         setUser(null);
         setLoading(false);
@@ -64,7 +57,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       setIsAuthenticated(true);
     } catch (error) {
       console.error('Failed to get user profile:', error);
-      clearAllData();
+      clearTokens();
       setIsAuthenticated(false);
       setUser(null);
     } finally {
@@ -77,19 +70,13 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   }, [checkAuthStatus]);
 
   const logout = () => {
-    clearAllData();
+    clearTokens();
     setIsAuthenticated(false);
     setUser(null);
   };
 
   return (
-    <AuthContext.Provider value={{ 
-      isAuthenticated, 
-      user, 
-      loading, 
-      logout, 
-      checkAuthStatus 
-    }}>
+    <AuthContext.Provider value={{ isAuthenticated, user, loading, logout, checkAuthStatus }}>
       {children}
     </AuthContext.Provider>
   );

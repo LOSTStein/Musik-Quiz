@@ -1,0 +1,21 @@
+export const SPOTIFY_CLIENT_ID =
+  process.env.REACT_APP_SPOTIFY_CLIENT_ID ?? '19dbeb5d49504870a620a5f93c3c58f0';
+
+// Must exactly match a redirect URI registered in the Spotify developer
+// dashboard. Derived from the current origin (canonicalized to 127.0.0.1 in
+// index.tsx) so deployed environments work without code changes.
+export const SPOTIFY_REDIRECT_URI =
+  process.env.REACT_APP_SPOTIFY_REDIRECT_URI ?? `${window.location.origin}/callback`;
+
+export const SPOTIFY_AUTH_ENDPOINT = 'https://accounts.spotify.com/authorize';
+export const SPOTIFY_TOKEN_ENDPOINT = 'https://accounts.spotify.com/api/token';
+export const SPOTIFY_API_BASE_URL = 'https://api.spotify.com/v1';
+
+export const SPOTIFY_SCOPES = [
+  'user-read-private',
+  'user-read-email',
+  'playlist-read-private',
+  'playlist-read-collaborative',
+  'streaming',
+  'user-library-read',
+];

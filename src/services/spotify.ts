@@ -1,20 +1,20 @@
 import axios from 'axios';
 import { refreshAccessToken } from './auth';
+import { getAccessToken, isAccessTokenExpired } from './tokenStorage';
+import { SPOTIFY_API_BASE_URL } from '../config';
 
 const api = axios.create({
-  baseURL: 'https://api.spotify.com/v1',
+  baseURL: SPOTIFY_API_BASE_URL,
 });
 
 // Request interceptor: refresh first (60s early so requests never go out with
 // a token about to expire), then attach the *current* token from storage.
 api.interceptors.request.use(async (config) => {
-  const expiry = localStorage.getItem('spotify_token_expiry');
-
-  if (expiry && Number(expiry) < Date.now() + 60_000) {
+  if (isAccessTokenExpired(60_000)) {
     await refreshAccessToken();
   }
 
-  const token = localStorage.getItem('spotify_access_token');
+  const token = getAccessToken();
 
   if (token) {
     config.headers.Authorization = `Bearer ${token}`;
@@ -31,7 +31,7 @@ api.interceptors.response.use(undefined, async (error) => {
     original._retried = true;
 
     if (await refreshAccessToken()) {
-      const token = localStorage.getItem('spotify_access_token');
+      const token = getAccessToken();
 
       if (token) {
         original.headers.Authorization = `Bearer ${token}`;
