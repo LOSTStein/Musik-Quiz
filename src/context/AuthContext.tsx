@@ -1,5 +1,5 @@
 import React, { createContext, useState, useEffect, useContext, useCallback } from 'react';
-import { getUserProfile } from '../services/spotify';
+import { getUserProfile } from '../services/spotifyApi';
 import { refreshAccessToken } from '../services/auth';
 import { clearTokens, hasAccessToken, isAccessTokenExpired } from '../services/tokenStorage';
 import { UserProfile } from '../types/spotify';
