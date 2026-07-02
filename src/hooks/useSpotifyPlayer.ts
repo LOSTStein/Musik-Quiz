@@ -3,6 +3,7 @@ import { useAuth } from '../context/AuthContext';
 import {
   getAvailableDevices,
   pausePlayback,
+  resumePlayback,
   startPlayback,
   transferPlayback,
 } from '../services/spotifyApi';
@@ -14,6 +15,7 @@ interface SpotifyPlayer {
   connect: () => Promise<boolean>;
   disconnect: () => void;
   pause: () => Promise<void>;
+  resume: () => Promise<void>;
   /** Unlocks the playback element in browsers with strict gesture policies (Safari, mobile). */
   activateElement?: () => Promise<void>;
   addListener: (event: string, callback: (data: any) => void) => boolean;
@@ -38,6 +40,9 @@ const VOLUME = 0.7;
 
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
+/** Which playback path the current track is running on. */
+type PlaybackMode = 'sdk' | 'remote' | 'preview';
+
 /**
  * Plays the current track for premium accounts via a device cascade:
  *   1. the in-browser SDK player (Chrome/Firefox/Edge),
@@ -45,12 +50,16 @@ const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
  *      path on Safari, where the SDK device often never registers,
  *   3. the 30-second preview as a last resort.
  * Non-premium accounts always get the preview.
+ *
+ * Exposes play (from the beginning), pause, resume (continue where paused),
+ * restart (back to the beginning) and stop (pause + forget position).
  */
 export const useSpotifyPlayer = (track: Track | null) => {
   const { user } = useAuth();
   const isPremium = user?.product === 'premium';
 
   const [playing, setPlaying] = useState<boolean>(false);
+  const [hasStarted, setHasStarted] = useState<boolean>(false);
   const [playerReady, setPlayerReady] = useState<boolean>(false);
   const [deviceId, setDeviceId] = useState<string | null>(null);
   const [playbackError, setPlaybackError] = useState<string | null>(null);
@@ -59,6 +68,7 @@ export const useSpotifyPlayer = (track: Track | null) => {
   const audioRef = useRef<HTMLAudioElement | null>(null);
   // Set when playback runs on another Spotify Connect device (Safari path)
   const remoteDeviceRef = useRef<string | null>(null);
+  const modeRef = useRef<PlaybackMode | null>(null);
 
   const usingPreview = !isPremium;
 
@@ -132,7 +142,12 @@ export const useSpotifyPlayer = (track: Track | null) => {
     if (track?.preview_url) {
       const audio = new Audio(track.preview_url);
       audio.volume = VOLUME;
-      audio.addEventListener('ended', () => setPlaying(false));
+      audio.addEventListener('ended', () => {
+        // Back to the initial state: the next play starts from the beginning
+        audio.currentTime = 0;
+        setPlaying(false);
+        setHasStarted(false);
+      });
       audioRef.current = audio;
     }
 
@@ -141,11 +156,20 @@ export const useSpotifyPlayer = (track: Track | null) => {
     return () => {
       audioRef.current?.pause();
       audioRef.current = null;
+      modeRef.current = null;
       setPlaying(false);
+      setHasStarted(false);
     };
   }, [track]);
 
-  const stop = useCallback(async () => {
+  const markStarted = (mode: PlaybackMode) => {
+    modeRef.current = mode;
+    setHasStarted(true);
+    setPlaying(true);
+    setPlaybackError(null);
+  };
+
+  const pause = useCallback(async () => {
     audioRef.current?.pause();
 
     try {
@@ -165,13 +189,20 @@ export const useSpotifyPlayer = (track: Track | null) => {
     setPlaying(false);
   }, []);
 
+  /** Full stop for track changes: pause and forget the position. */
+  const stop = useCallback(async () => {
+    await pause();
+    modeRef.current = null;
+    remoteDeviceRef.current = null;
+    setHasStarted(false);
+  }, [pause]);
+
   const playPreview = async (): Promise<boolean> => {
     if (!audioRef.current) return false;
 
     try {
       await audioRef.current.play();
-      setPlaying(true);
-      setPlaybackError(null);
+      markStarted('preview');
       return true;
     } catch (error) {
       console.error('Preview playback error:', error);
@@ -182,8 +213,6 @@ export const useSpotifyPlayer = (track: Track | null) => {
   const tryStartPlayback = async (targetDeviceId: string, trackUri: string): Promise<boolean> => {
     try {
       await startPlayback(targetDeviceId, trackUri);
-      setPlaying(true);
-      setPlaybackError(null);
       return true;
     } catch (error: any) {
       const status = error?.response?.status;
@@ -213,6 +242,7 @@ export const useSpotifyPlayer = (track: Track | null) => {
       if (playerReady && deviceId) {
         if (await tryStartPlayback(deviceId, track.uri)) {
           remoteDeviceRef.current = null;
+          markStarted('sdk');
           return;
         }
 
@@ -222,6 +252,7 @@ export const useSpotifyPlayer = (track: Track | null) => {
 
           if (await tryStartPlayback(deviceId, track.uri)) {
             remoteDeviceRef.current = null;
+            markStarted('sdk');
             return;
           }
         } catch {
@@ -237,6 +268,7 @@ export const useSpotifyPlayer = (track: Track | null) => {
 
       if (fallback?.id && (await tryStartPlayback(fallback.id, track.uri))) {
         remoteDeviceRef.current = fallback.id;
+        markStarted('remote');
         return;
       }
 
@@ -251,12 +283,8 @@ export const useSpotifyPlayer = (track: Track | null) => {
     }
   };
 
-  const togglePlay = async () => {
-    if (playing) {
-      await stop();
-      return;
-    }
-
+  /** Starts the track from the beginning. */
+  const play = async () => {
     if (usingPreview) {
       if (!(await playPreview())) {
         setPlaybackError('No preview available for this track');
@@ -271,7 +299,61 @@ export const useSpotifyPlayer = (track: Track | null) => {
     await playFull();
   };
 
+  /** Continues where the track was paused. */
+  const resume = async () => {
+    try {
+      switch (modeRef.current) {
+        case 'preview':
+          await audioRef.current?.play();
+          break;
+        case 'sdk':
+          await playerRef.current?.resume();
+          break;
+        case 'remote':
+          if (remoteDeviceRef.current) await resumePlayback(remoteDeviceRef.current);
+          break;
+        default:
+          return play();
+      }
+
+      setPlaying(true);
+      setPlaybackError(null);
+    } catch (error) {
+      console.error('Failed to resume playback:', error);
+      setPlaybackError('Failed to continue playback');
+    }
+  };
+
+  /** Restarts the current track from the beginning on the same device. */
+  const restart = async () => {
+    try {
+      switch (modeRef.current) {
+        case 'preview':
+          if (audioRef.current) {
+            audioRef.current.currentTime = 0;
+            await audioRef.current.play();
+          }
+          break;
+        case 'sdk':
+          if (deviceId && track) await startPlayback(deviceId, track.uri);
+          break;
+        case 'remote':
+          if (remoteDeviceRef.current && track) await startPlayback(remoteDeviceRef.current, track.uri);
+          break;
+        default:
+          return play();
+      }
+
+      setPlaying(true);
+      setPlaybackError(null);
+    } catch (error) {
+      console.error('Failed to restart playback:', error);
+      setPlaybackError('Failed to restart playback');
+    }
+  };
+
+  const paused = hasStarted && !playing;
   const canPlay = usingPreview ? Boolean(track?.preview_url) : true;
 
-  return { playing, canPlay, usingPreview, playbackError, togglePlay, stop };
+  return { playing, paused, canPlay, usingPreview, playbackError, play, pause, resume, restart, stop };
 };

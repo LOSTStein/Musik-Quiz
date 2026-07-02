@@ -6,6 +6,8 @@ import GameHeader from '../components/GameHeader';
 import HiddenCover from '../components/HiddenCover';
 import LoadingScreen from '../components/LoadingScreen';
 import PlayButton from '../components/PlayButton';
+import RoundIconButton from '../components/RoundIconButton';
+import { RestartIcon } from '../components/icons';
 import TrackReveal from '../components/TrackReveal';
 import { useRandomTrack } from '../hooks/useRandomTrack';
 import { useSpotifyPlayer } from '../hooks/useSpotifyPlayer';
@@ -26,7 +28,8 @@ const GameView: React.FC<GameViewProps> = ({ sourceKind }) => {
   );
 
   const { collectionName, track, loading, error, nextTrack } = useRandomTrack(source);
-  const { playing, canPlay, usingPreview, playbackError, togglePlay, stop } = useSpotifyPlayer(track);
+  const { playing, paused, canPlay, usingPreview, playbackError, play, pause, resume, restart, stop } =
+    useSpotifyPlayer(track);
   const [revealed, setRevealed] = useState<boolean>(false);
 
   const handleNextTrack = async () => {
@@ -62,12 +65,33 @@ const GameView: React.FC<GameViewProps> = ({ sourceKind }) => {
         />
 
         <div className="flex justify-center items-center space-x-6 mt-6">
+          {/* Play / Pause / Continue */}
           <PlayButton
             playing={playing}
             disabled={!canPlay}
-            title={playing ? 'Pause' : usingPreview ? 'Play Preview' : 'Play Full Song'}
-            onClick={togglePlay}
+            title={
+              playing
+                ? 'Pause'
+                : paused
+                  ? 'Continue'
+                  : usingPreview
+                    ? 'Play Preview'
+                    : 'Play Full Song'
+            }
+            onClick={playing ? pause : paused ? resume : play}
           />
+
+          {/* From the beginning — only useful once the song is paused */}
+          {paused && (
+            <RoundIconButton
+              colorClassName="bg-white hover:bg-gray-200 text-[#18d860]"
+              title="From Beginning"
+              onClick={restart}
+            >
+              <RestartIcon />
+            </RoundIconButton>
+          )}
+
           <Button className="px-6 py-3 text-lg disabled:opacity-50" onClick={handleNextTrack}>
             Next Track
           </Button>

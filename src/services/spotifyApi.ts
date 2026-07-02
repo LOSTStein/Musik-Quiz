@@ -237,3 +237,7 @@ export const getAvailableDevices = async (): Promise<SpotifyDevice[]> =>
 
 export const pausePlayback = (deviceId?: string): Promise<unknown> =>
   api.put('/me/player/pause', null, deviceId ? { params: { device_id: deviceId } } : undefined);
+
+/** A play call without a track body resumes the device's current playback. */
+export const resumePlayback = (deviceId: string): Promise<unknown> =>
+  api.put('/me/player/play', {}, { params: { device_id: deviceId } });
