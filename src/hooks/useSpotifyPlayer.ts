@@ -69,6 +69,9 @@ export const useSpotifyPlayer = (track: Track | null) => {
   // Set when playback runs on another Spotify Connect device (Safari path)
   const remoteDeviceRef = useRef<string | null>(null);
   const modeRef = useRef<PlaybackMode | null>(null);
+  // True once the SDK device turned out to be unregistered with the Web API
+  // (typical on Safari) — skip the futile attempts on subsequent plays
+  const sdkDeviceDeadRef = useRef<boolean>(false);
 
   const usingPreview = !isPremium;
 
@@ -94,6 +97,7 @@ export const useSpotifyPlayer = (track: Track | null) => {
       };
 
       player.addListener('ready', ({ device_id }) => {
+        sdkDeviceDeadRef.current = false;
         setDeviceId(device_id);
         setPlayerReady(true);
       });
@@ -239,7 +243,7 @@ export const useSpotifyPlayer = (track: Track | null) => {
 
     try {
       // 1. In-browser SDK player, with one transfer+retry for registration lag
-      if (playerReady && deviceId) {
+      if (playerReady && deviceId && !sdkDeviceDeadRef.current) {
         if (await tryStartPlayback(deviceId, track.uri)) {
           remoteDeviceRef.current = null;
           markStarted('sdk');
@@ -258,6 +262,10 @@ export const useSpotifyPlayer = (track: Track | null) => {
         } catch {
           // Transfer failed for the same reason — continue with the fallback
         }
+
+        // The device never registered with the Web API (typical on Safari).
+        // Remember that and go straight to Spotify Connect from now on.
+        sdkDeviceDeadRef.current = true;
       }
 
       // 2. Any other Spotify Connect device (desktop app, phone, speaker)

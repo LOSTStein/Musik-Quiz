@@ -78,10 +78,24 @@ const fetchAllPages = async <T>(
   return items;
 };
 
-/** Spotify occasionally returns null or incomplete entries in track lists. */
-const isPlayable = <T extends { id: string; name: string }>(
+/**
+ * Excludes entries that can't be played: null/incomplete objects (a known
+ * Spotify quirk), local files, podcast episodes, and tracks Spotify marks as
+ * not streamable in the user's market (removed or region-locked).
+ */
+const isPlayable = <
+  T extends { id: string; name: string; is_local?: boolean; is_playable?: boolean; type?: string }
+>(
   track: T | null | undefined
-): track is T => Boolean(track && track.id && track.name);
+): track is T =>
+  Boolean(
+    track &&
+      track.id &&
+      track.name &&
+      !track.is_local &&
+      track.is_playable !== false &&
+      (!track.type || track.type === 'track')
+  );
 
 // ---------------------------------------------------------------------------
 // Profile & collections
@@ -152,10 +166,18 @@ const createShuffleBag = (loadTracks: () => Promise<Track[]>) => {
   };
 };
 
+// market=from_token makes Spotify apply track relinking: playlist entries
+// pointing at removed/region-locked versions come back either relinked to the
+// streamable version or flagged is_playable: false (and are then filtered out).
+
 const loadPlaylistTracks = async (playlistId: string): Promise<Track[]> => {
   const items = await fetchAllPages<PlaylistTrackItem>(
     async (limit, offset) =>
-      (await api.get(`/playlists/${playlistId}/tracks`, { params: { limit, offset } })).data,
+      (
+        await api.get(`/playlists/${playlistId}/tracks`, {
+          params: { limit, offset, market: 'from_token' },
+        })
+      ).data,
     { pageSize: 100, maxItems: 1000 }
   );
 
@@ -165,7 +187,7 @@ const loadPlaylistTracks = async (playlistId: string): Promise<Track[]> => {
 const loadSavedTracks = async (): Promise<Track[]> => {
   const items = await fetchAllPages<SavedTrackItem>(
     async (limit, offset) =>
-      (await api.get('/me/tracks', { params: { limit, offset } })).data,
+      (await api.get('/me/tracks', { params: { limit, offset, market: 'from_token' } })).data,
     { pageSize: 50, maxItems: 500 }
   );
 
@@ -173,7 +195,9 @@ const loadSavedTracks = async (): Promise<Track[]> => {
 };
 
 const loadAlbumTracks = async (album: Album): Promise<Track[]> => {
-  const response = await api.get(`/albums/${album.id}/tracks`);
+  const response = await api.get(`/albums/${album.id}/tracks`, {
+    params: { market: 'from_token' },
+  });
 
   // Album track listings don't include the album object — attach it
   return (response.data.items as (AlbumTrack | null)[]).filter(isPlayable).map((track) => ({

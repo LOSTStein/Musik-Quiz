@@ -22,6 +22,12 @@ export interface Track {
   preview_url: string | null;
   artists: Artist[];
   album: Pick<Album, 'name' | 'images' | 'release_date'>;
+  /** 'track' | 'episode' — playlists may also contain podcast episodes. */
+  type?: string;
+  /** Local files can't be played through the Web API. */
+  is_local?: boolean;
+  /** Present when fetched with a market; false = not streamable there. */
+  is_playable?: boolean;
 }
 
 /** Album endpoints return tracks without the album object attached. */
