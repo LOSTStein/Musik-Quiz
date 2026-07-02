@@ -27,7 +27,7 @@ const GameView: React.FC<GameViewProps> = ({ sourceKind }) => {
     [sourceKind, id]
   );
 
-  const { collectionName, track, loading, error, nextTrack } = useRandomTrack(source);
+  const { collectionName, track, loading, error, exhausted, nextTrack } = useRandomTrack(source);
   const { playing, paused, canPlay, usingPreview, playbackError, play, pause, resume, restart, stop } =
     useSpotifyPlayer(track);
   const [revealed, setRevealed] = useState<boolean>(false);
@@ -40,6 +40,17 @@ const GameView: React.FC<GameViewProps> = ({ sourceKind }) => {
 
   if (loading) {
     return <LoadingScreen message={`Loading ${sourceKind === 'liked' ? 'Liked Songs' : sourceKind}...`} />;
+  }
+
+  if (exhausted) {
+    return (
+      <ErrorScreen
+        title="All tracks played! 🎉"
+        message={`You have heard every track from "${collectionName}". Go back home and open it again for a new round.`}
+        actionLabel="Back to Home"
+        onAction={() => navigate('/home')}
+      />
+    );
   }
 
   if (error || !track) {

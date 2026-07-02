@@ -78,8 +78,6 @@ const fetchAllPages = async <T>(
   return items;
 };
 
-const pickRandom = <T>(items: T[]): T => items[Math.floor(Math.random() * items.length)];
-
 /** Spotify occasionally returns null or incomplete entries in track lists. */
 const isPlayable = <T extends { id: string; name: string }>(
   track: T | null | undefined
@@ -124,61 +122,74 @@ export const searchAlbums = async (query: string, limit = 20): Promise<(Album | 
 };
 
 // ---------------------------------------------------------------------------
-// Random-track strategies per source
+// Random-track strategies per source (draw without replacement)
 // ---------------------------------------------------------------------------
 
-const getRandomPlaylistTrack = async (playlistId: string): Promise<Track> => {
+/** Fisher–Yates shuffle into a copy. */
+const shuffle = <T>(items: T[]): T[] => {
+  const result = [...items];
+
+  for (let i = result.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [result[i], result[j]] = [result[j], result[i]];
+  }
+
+  return result;
+};
+
+/**
+ * Loads the tracks once, shuffles them, and deals them out one by one, so no
+ * track repeats within one client (= one game session). Returns null once
+ * every track has been played.
+ */
+const createShuffleBag = (loadTracks: () => Promise<Track[]>) => {
+  let bagPromise: Promise<Track[]> | null = null;
+
+  return async (): Promise<Track | null> => {
+    bagPromise ??= loadTracks().then(shuffle);
+    const bag = await bagPromise;
+    return bag.pop() ?? null;
+  };
+};
+
+const loadPlaylistTracks = async (playlistId: string): Promise<Track[]> => {
   const items = await fetchAllPages<PlaylistTrackItem>(
     async (limit, offset) =>
       (await api.get(`/playlists/${playlistId}/tracks`, { params: { limit, offset } })).data,
     { pageSize: 100, maxItems: 1000 }
   );
 
-  const tracks = items.map((item) => item.track).filter(isPlayable);
-
-  if (tracks.length === 0) {
-    throw new Error('No playable tracks found in this playlist');
-  }
-
-  return pickRandom(tracks);
+  return items.map((item) => item.track).filter(isPlayable);
 };
 
-const getRandomSavedTrack = async (): Promise<Track> => {
+const loadSavedTracks = async (): Promise<Track[]> => {
   const items = await fetchAllPages<SavedTrackItem>(
     async (limit, offset) =>
       (await api.get('/me/tracks', { params: { limit, offset } })).data,
     { pageSize: 50, maxItems: 500 }
   );
 
-  const tracks = items.map((item) => item.track).filter(isPlayable);
-
-  if (tracks.length === 0) {
-    throw new Error('No saved tracks found. Please add some songs to your Liked Songs first.');
-  }
-
-  return pickRandom(tracks);
+  return items.map((item) => item.track).filter(isPlayable);
 };
 
-const getRandomAlbumTrack = async (album: Album): Promise<Track> => {
+const loadAlbumTracks = async (album: Album): Promise<Track[]> => {
   const response = await api.get(`/albums/${album.id}/tracks`);
-  const tracks = (response.data.items as (AlbumTrack | null)[]).filter(isPlayable);
-
-  if (tracks.length === 0) {
-    throw new Error('No playable tracks found in this album');
-  }
 
   // Album track listings don't include the album object — attach it
-  return {
-    ...pickRandom(tracks),
+  return (response.data.items as (AlbumTrack | null)[]).filter(isPlayable).map((track) => ({
+    ...track,
     album: { name: album.name, images: album.images, release_date: album.release_date },
-  };
+  }));
 };
 
 export interface TrackSourceClient {
   /** Display name for the game header. */
   getName: () => Promise<string>;
-  /** Draws a new random track for the next round. */
-  getRandomTrack: () => Promise<Track>;
+  /**
+   * Draws the next track. Within one client instance every track is played
+   * at most once; null means the whole collection has been played.
+   */
+  getRandomTrack: () => Promise<Track | null>;
 }
 
 /**
@@ -190,7 +201,7 @@ export const createTrackSourceClient = (source: TrackSource): TrackSourceClient 
     case 'playlist':
       return {
         getName: async () => (await getPlaylistDetails(source.id)).name,
-        getRandomTrack: () => getRandomPlaylistTrack(source.id),
+        getRandomTrack: createShuffleBag(() => loadPlaylistTracks(source.id)),
       };
     case 'album': {
       // Fetch album details once and reuse them for every round
@@ -199,13 +210,13 @@ export const createTrackSourceClient = (source: TrackSource): TrackSourceClient 
 
       return {
         getName: async () => (await getAlbum()).name,
-        getRandomTrack: async () => getRandomAlbumTrack(await getAlbum()),
+        getRandomTrack: createShuffleBag(async () => loadAlbumTracks(await getAlbum())),
       };
     }
     case 'liked':
       return {
         getName: async () => 'Liked Songs',
-        getRandomTrack: getRandomSavedTrack,
+        getRandomTrack: createShuffleBag(loadSavedTracks),
       };
   }
 };
