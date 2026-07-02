@@ -1,0 +1,192 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { useAuth } from '../context/AuthContext';
+import { startPlayback } from '../services/spotifyApi';
+import { getAccessToken } from '../services/tokenStorage';
+import { Track } from '../types/spotify';
+
+// Minimal typings for the Spotify Web Playback SDK
+interface SpotifyPlayer {
+  connect: () => Promise<boolean>;
+  disconnect: () => void;
+  pause: () => Promise<void>;
+  addListener: (event: string, callback: (data: any) => void) => boolean;
+}
+
+declare global {
+  interface Window {
+    onSpotifyWebPlaybackSDKReady: () => void;
+    Spotify: {
+      Player: new (options: {
+        name: string;
+        getOAuthToken: (cb: (token: string) => void) => void;
+        volume: number;
+      }) => SpotifyPlayer;
+    };
+  }
+}
+
+const SDK_URL = 'https://sdk.scdn.co/spotify-player.js';
+const PLAYER_NAME = 'Hitster Game Player';
+const VOLUME = 0.7;
+
+/**
+ * Plays the current track: full songs via the Web Playback SDK for premium
+ * accounts, 30-second previews otherwise (or when the SDK fails).
+ */
+export const useSpotifyPlayer = (track: Track | null) => {
+  const { user } = useAuth();
+  const isPremium = user?.product === 'premium';
+
+  const [playing, setPlaying] = useState<boolean>(false);
+  const [playerReady, setPlayerReady] = useState<boolean>(false);
+  const [deviceId, setDeviceId] = useState<string | null>(null);
+  const [sdkFailed, setSdkFailed] = useState<boolean>(false);
+  const [playbackError, setPlaybackError] = useState<string | null>(null);
+
+  const playerRef = useRef<SpotifyPlayer | null>(null);
+  const audioRef = useRef<HTMLAudioElement | null>(null);
+
+  const usingPreview = !isPremium || sdkFailed || !playerReady;
+
+  // SDK lifecycle (premium accounts only)
+  useEffect(() => {
+    if (!isPremium) return;
+
+    let disposed = false;
+
+    const initPlayer = () => {
+      if (disposed) return;
+
+      const player = new window.Spotify.Player({
+        name: PLAYER_NAME,
+        // Read the token at call time so the SDK always gets a fresh one
+        getOAuthToken: (cb) => cb(getAccessToken() ?? ''),
+        volume: VOLUME,
+      });
+
+      const fail = (message: string) => {
+        console.error('Spotify player error:', message);
+        setSdkFailed(true);
+      };
+
+      player.addListener('ready', ({ device_id }) => {
+        setDeviceId(device_id);
+        setPlayerReady(true);
+        setPlaybackError(null);
+      });
+      player.addListener('not_ready', () => setPlayerReady(false));
+      player.addListener('player_state_changed', (state) => {
+        if (state) setPlaying(!state.paused);
+      });
+      player.addListener('initialization_error', ({ message }) => fail(message));
+      player.addListener('authentication_error', ({ message }) => fail(message));
+      player.addListener('account_error', ({ message }) => fail(message));
+      player.addListener('playback_error', ({ message }) =>
+        setPlaybackError(`Playback error: ${message}`)
+      );
+
+      player.connect().then((success) => {
+        if (!success) fail('Failed to connect to Spotify player');
+      });
+
+      playerRef.current = player;
+    };
+
+    if (window.Spotify) {
+      initPlayer();
+    } else {
+      window.onSpotifyWebPlaybackSDKReady = initPlayer;
+
+      if (!document.querySelector(`script[src="${SDK_URL}"]`)) {
+        const script = document.createElement('script');
+        script.src = SDK_URL;
+        script.async = true;
+        document.body.appendChild(script);
+      }
+    }
+
+    return () => {
+      disposed = true;
+      playerRef.current?.disconnect();
+      playerRef.current = null;
+      setPlayerReady(false);
+      setDeviceId(null);
+    };
+  }, [isPremium]);
+
+  // One preview <audio> element per track
+  useEffect(() => {
+    if (track?.preview_url) {
+      const audio = new Audio(track.preview_url);
+      audio.volume = VOLUME;
+      audio.addEventListener('ended', () => setPlaying(false));
+      audioRef.current = audio;
+    }
+
+    setPlaybackError(null);
+
+    return () => {
+      audioRef.current?.pause();
+      audioRef.current = null;
+      setPlaying(false);
+    };
+  }, [track]);
+
+  const stop = useCallback(async () => {
+    audioRef.current?.pause();
+
+    try {
+      await playerRef.current?.pause();
+    } catch (error) {
+      console.error('Failed to pause player:', error);
+    }
+
+    setPlaying(false);
+  }, []);
+
+  const playFull = async () => {
+    if (!deviceId || !track) return;
+
+    try {
+      await startPlayback(deviceId, track.uri);
+      setPlaying(true);
+      setPlaybackError(null);
+    } catch (error: any) {
+      setPlaybackError(
+        error?.response?.status === 404
+          ? 'No active Spotify device found. Please try again in a moment.'
+          : `Playback failed: ${error?.response?.data?.error?.message ?? 'Unknown error'}`
+      );
+    }
+  };
+
+  const playPreview = async () => {
+    if (!audioRef.current) {
+      setPlaybackError('No preview available for this track');
+      return;
+    }
+
+    try {
+      await audioRef.current.play();
+      setPlaying(true);
+      setPlaybackError(null);
+    } catch (error) {
+      console.error('Preview playback error:', error);
+      setPlaybackError('Failed to play preview');
+    }
+  };
+
+  const togglePlay = async () => {
+    if (playing) {
+      await stop();
+    } else if (usingPreview) {
+      await playPreview();
+    } else {
+      await playFull();
+    }
+  };
+
+  const canPlay = usingPreview ? Boolean(track?.preview_url) : true;
+
+  return { playing, canPlay, usingPreview, playbackError, togglePlay, stop };
+};

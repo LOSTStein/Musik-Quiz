@@ -11,13 +11,9 @@ import SpotifyIcon from "../pic/Spotify_icon.svg.png";
 import SpotifyCoverIcon from "../pic/ChatGPT Image May 21, 2025, 11_04_35 AM.png";
 import { defaultButtonClassName } from "../lib/ButtonClassName";
 
-// Spotify Web Playback SDK types
-declare global {
-  interface Window {
-    onSpotifyWebPlaybackSDKReady: () => void;
-    Spotify: any;
-  }
-}
+// Spotify Web Playback SDK access (typed declaration lives in useSpotifyPlayer;
+// this legacy page is replaced by GameView and will be deleted)
+const sdkWindow = window as any;
 
 interface Track {
   id: string;
@@ -95,14 +91,14 @@ const PlaylistView: React.FC = () => {
     const loadSpotifySDK = () => {
       return new Promise<void>((resolve) => {
         // Check if SDK is already loaded
-        if (window.Spotify) {
+        if (sdkWindow.Spotify) {
           initPlayer();
           resolve();
           return;
         }
 
         // Load Spotify Web Playback SDK
-        window.onSpotifyWebPlaybackSDKReady = () => {
+        sdkWindow.onSpotifyWebPlaybackSDKReady = () => {
           initPlayer();
           resolve();
         };
@@ -122,7 +118,7 @@ const PlaylistView: React.FC = () => {
         return;
       }
 
-      const player = new window.Spotify.Player({
+      const player = new sdkWindow.Spotify.Player({
         name: 'Hitster Game Player',
         getOAuthToken: (cb: (token: string) => void) => {
           cb(token);
