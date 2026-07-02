@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useAuth } from '../context/AuthContext';
-import { startPlayback, transferPlayback } from '../services/spotifyApi';
+import { getAvailableDevices, startPlayback, transferPlayback } from '../services/spotifyApi';
 import { getAccessToken } from '../services/tokenStorage';
 import { Track } from '../types/spotify';
 
@@ -28,6 +28,28 @@ declare global {
 const SDK_URL = 'https://sdk.scdn.co/spotify-player.js';
 const PLAYER_NAME = 'Hitster Game Player';
 const VOLUME = 0.7;
+
+/**
+ * Diagnoses a persistent 404 from the play endpoint by checking whether the
+ * SDK device ever registered with Spotify's Web API.
+ */
+const describeDeviceProblem = async (deviceId: string): Promise<string> => {
+  try {
+    const devices = await getAvailableDevices();
+    console.error(`Game player device ${deviceId} rejected. Spotify device list:`, devices);
+
+    if (!devices.some((device) => device.id === deviceId)) {
+      return devices.length === 0
+        ? 'Spotify reports no available playback devices. This browser may not support the ' +
+            'Spotify playback SDK — please try Chrome or Firefox.'
+        : 'The game player did not register with Spotify. Refresh the page, or try Chrome or Firefox.';
+    }
+
+    return 'Spotify did not find the game player. Refresh the page and try again.';
+  } catch {
+    return 'Spotify did not find the game player. Refresh the page and try again.';
+  }
+};
 
 /**
  * Plays the current track: full songs via the Web Playback SDK for premium
@@ -173,7 +195,7 @@ export const useSpotifyPlayer = (track: Track | null) => {
         }
 
         if (status === 404) {
-          setPlaybackError('Spotify did not find the game player. Refresh the page and try again.');
+          setPlaybackError(await describeDeviceProblem(deviceId));
         } else if (status === 403) {
           setPlaybackError(
             `Playback not permitted${spotifyMessage ? ` (${spotifyMessage})` : ''}. ` +

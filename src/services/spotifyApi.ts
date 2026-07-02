@@ -224,3 +224,13 @@ export const startPlayback = (deviceId: string, trackUri: string): Promise<unkno
 /** Makes the given device the user's active playback device. */
 export const transferPlayback = (deviceId: string): Promise<unknown> =>
   api.put('/me/player', { device_ids: [deviceId], play: false });
+
+export interface SpotifyDevice {
+  id: string | null;
+  name: string;
+  type: string;
+  is_active: boolean;
+}
+
+export const getAvailableDevices = async (): Promise<SpotifyDevice[]> =>
+  (await api.get('/me/player/devices')).data.devices ?? [];
