@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useAuth } from '../context/AuthContext';
-import { startPlayback } from '../services/spotifyApi';
+import { startPlayback, transferPlayback } from '../services/spotifyApi';
 import { getAccessToken } from '../services/tokenStorage';
 import { Track } from '../types/spotify';
 
@@ -147,16 +147,44 @@ export const useSpotifyPlayer = (track: Track | null) => {
   const playFull = async () => {
     if (!deviceId || !track) return;
 
-    try {
-      await startPlayback(deviceId, track.uri);
-      setPlaying(true);
-      setPlaybackError(null);
-    } catch (error: any) {
-      setPlaybackError(
-        error?.response?.status === 404
-          ? 'No active Spotify device found. Please try again in a moment.'
-          : `Playback failed: ${error?.response?.data?.error?.message ?? 'Unknown error'}`
-      );
+    // A freshly connected SDK device can take a few seconds to register with
+    // the Web API, in which case the play call 404s ("Device not found").
+    // Transfer playback to our device and retry before giving up.
+    const MAX_ATTEMPTS = 3;
+
+    for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
+      try {
+        await startPlayback(deviceId, track.uri);
+        setPlaying(true);
+        setPlaybackError(null);
+        return;
+      } catch (error: any) {
+        const status = error?.response?.status;
+        const spotifyMessage = error?.response?.data?.error?.message;
+
+        if (status === 404 && attempt < MAX_ATTEMPTS) {
+          try {
+            await transferPlayback(deviceId);
+          } catch {
+            // The retried play call below reports the real problem
+          }
+          await new Promise((resolve) => setTimeout(resolve, attempt * 1000));
+          continue;
+        }
+
+        if (status === 404) {
+          setPlaybackError('Spotify did not find the game player. Refresh the page and try again.');
+        } else if (status === 403) {
+          setPlaybackError(
+            `Playback not permitted${spotifyMessage ? ` (${spotifyMessage})` : ''}. ` +
+              'Try logging out and back in to grant the playback permission.'
+          );
+        } else {
+          setPlaybackError(`Playback failed: ${spotifyMessage ?? 'Unknown error'}`);
+        }
+
+        return;
+      }
     }
   };
 

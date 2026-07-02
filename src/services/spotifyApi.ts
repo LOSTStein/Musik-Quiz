@@ -220,3 +220,7 @@ export const startPlayback = (deviceId: string, trackUri: string): Promise<unkno
     { uris: [trackUri], position_ms: 0 },
     { params: { device_id: deviceId } }
   );
+
+/** Makes the given device the user's active playback device. */
+export const transferPlayback = (deviceId: string): Promise<unknown> =>
+  api.put('/me/player', { device_ids: [deviceId], play: false });

@@ -18,4 +18,6 @@ export const SPOTIFY_SCOPES = [
   'playlist-read-collaborative',
   'streaming',
   'user-library-read',
+  // Required by PUT /me/player/play — without it full-song playback fails
+  'user-modify-playback-state',
 ];
