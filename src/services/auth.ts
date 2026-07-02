@@ -35,115 +35,85 @@ export const loginWithSpotify = async () => {
   authUrl.searchParams.append('scope', SCOPES.join(' '));
   authUrl.searchParams.append('code_challenge_method', 'S256');
   authUrl.searchParams.append('code_challenge', codeChallenge);
-  authUrl.searchParams.append('show_dialog', 'true'); // Force consent screen
-  
-  console.log('Redirecting to Spotify authorization...');
-  
+
   // Redirect to Spotify login
   window.location.href = authUrl.toString();
 };
 
+const storeTokens = (data: { access_token: string; expires_in: number; refresh_token?: string }) => {
+  const expiryTime = Date.now() + data.expires_in * 1000;
+
+  localStorage.setItem('spotify_access_token', data.access_token);
+  localStorage.setItem('spotify_token_expiry', expiryTime.toString());
+
+  if (data.refresh_token) {
+    localStorage.setItem('spotify_refresh_token', data.refresh_token);
+  }
+};
+
+const requestTokens = async (params: Record<string, string>): Promise<boolean> => {
+  try {
+    const response = await fetch('https://accounts.spotify.com/api/token', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/x-www-form-urlencoded',
+      },
+      body: new URLSearchParams({ client_id: CLIENT_ID, ...params }),
+    });
+
+    const data = await response.json();
+
+    if (!response.ok || !data.access_token) {
+      console.error('Token request failed:', data);
+      return false;
+    }
+
+    storeTokens(data);
+    return true;
+  } catch (error) {
+    console.error('Token request error:', error);
+    return false;
+  }
+};
+
 export const handleCallback = async (code: string): Promise<boolean> => {
-  console.log('Handling Spotify callback with code:', code.substring(0, 10) + '...');
-  
   const codeVerifier = localStorage.getItem('code_verifier');
-  
+
   if (!codeVerifier) {
     console.error('No code verifier found in localStorage');
     return false;
   }
 
-  try {
-    console.log('Exchanging code for tokens...');
-    
-    const response = await fetch('https://accounts.spotify.com/api/token', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/x-www-form-urlencoded',
-      },
-      body: new URLSearchParams({
-        client_id: CLIENT_ID,
-        grant_type: 'authorization_code',
-        code,
-        redirect_uri: REDIRECT_URI,
-        code_verifier: codeVerifier,
-      }),
-    });
-    
-    const data = await response.json();
-    
-    if (data.access_token) {
-      console.log('Tokens received successfully');
-      
-      // Store tokens with proper expiration time
-      const expiryTime = Date.now() + (data.expires_in * 1000);
-      
-      localStorage.setItem('spotify_access_token', data.access_token);
-      localStorage.setItem('spotify_token_expiry', expiryTime.toString());
-      
-      if (data.refresh_token) {
-        localStorage.setItem('spotify_refresh_token', data.refresh_token);
-      }
-      
-      // Clean up code verifier
-      localStorage.removeItem('code_verifier');
-      
-      console.log('Tokens stored successfully, expires at:', new Date(expiryTime));
-      return true;
-    } else {
-      console.error('No access token in response:', data);
-      return false;
-    }
-  } catch (error) {
-    console.error('Error during token exchange:', error);
-    return false;
-  }
+  // The verifier is single-use: a failed exchange requires a fresh login anyway.
+  localStorage.removeItem('code_verifier');
+
+  return requestTokens({
+    grant_type: 'authorization_code',
+    code,
+    redirect_uri: REDIRECT_URI,
+    code_verifier: codeVerifier,
+  });
 };
 
-export const refreshAccessToken = async (): Promise<boolean> => {
-  const refreshToken = localStorage.getItem('spotify_refresh_token');
-  
-  if (!refreshToken) {
-    console.log('No refresh token available');
-    return false;
-  }
-  
-  try {
-    console.log('Refreshing access token...');
-    
-    const response = await fetch('https://accounts.spotify.com/api/token', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/x-www-form-urlencoded',
-      },
-      body: new URLSearchParams({
-        client_id: CLIENT_ID,
-        grant_type: 'refresh_token',
-        refresh_token: refreshToken,
-      }),
-    });
-    
-    const data = await response.json();
-    
-    if (data.access_token) {
-      console.log('Token refreshed successfully');
-      
-      const expiryTime = Date.now() + (data.expires_in * 1000);
-      
-      localStorage.setItem('spotify_access_token', data.access_token);
-      localStorage.setItem('spotify_token_expiry', expiryTime.toString());
-      
-      if (data.refresh_token) {
-        localStorage.setItem('spotify_refresh_token', data.refresh_token);
-      }
-      
-      return true;
-    } else {
-      console.error('Failed to refresh token:', data);
-      return false;
+// Spotify rotates refresh tokens, so concurrent refreshes with the same token
+// would invalidate each other. Share one in-flight refresh between all callers.
+let refreshPromise: Promise<boolean> | null = null;
+
+export const refreshAccessToken = (): Promise<boolean> => {
+  if (!refreshPromise) {
+    const refreshToken = localStorage.getItem('spotify_refresh_token');
+
+    if (!refreshToken) {
+      return Promise.resolve(false);
     }
-  } catch (error) {
-    console.error('Error refreshing token:', error);
-    return false;
+
+    refreshPromise = requestTokens({
+      grant_type: 'refresh_token',
+      refresh_token: refreshToken,
+    }).finally(() => {
+      refreshPromise = null;
+    });
   }
+
+  return refreshPromise;
 };

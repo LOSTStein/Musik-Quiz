@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { handleCallback } from '../services/auth';
 import { useAuth } from '../context/AuthContext';
@@ -9,45 +9,36 @@ const Callback: React.FC = () => {
   const navigate = useNavigate();
   const location = useLocation();
   const { checkAuthStatus } = useAuth();
+  const hasRun = useRef(false);
 
   useEffect(() => {
+    // The authorization code is single-use, so the token exchange must run
+    // exactly once — even though React 18 StrictMode mounts effects twice.
+    if (hasRun.current) return;
+    hasRun.current = true;
+
     const processCallback = async () => {
-      console.log('Processing Spotify callback...');
-      
-      // Get the authorization code from URL
       const urlParams = new URLSearchParams(location.search);
       const code = urlParams.get('code');
-      const error = urlParams.get('error');
-      
-      // Check for authorization errors
-      if (error) {
-        console.error('Authorization error:', error);
-        setError(`Authorization failed: ${error}`);
+      const authError = urlParams.get('error');
+
+      if (authError) {
+        setError(`Authorization failed: ${authError}`);
         setProcessing(false);
         return;
       }
 
       if (!code) {
-        console.error('No authorization code found in callback URL');
         setError('No authorization code found in the callback URL.');
         setProcessing(false);
         return;
       }
 
       try {
-        console.log('Exchanging authorization code for tokens...');
         const success = await handleCallback(code);
-        
+
         if (success) {
-          console.log('Token exchange successful, checking auth status...');
-          
-          // Wait a moment for tokens to be properly stored
-          await new Promise(resolve => setTimeout(resolve, 500));
-          
-          // Manually trigger auth check
           await checkAuthStatus();
-          
-          console.log('Redirecting to home...');
           navigate('/home', { replace: true });
         } else {
           setError('Failed to authenticate with Spotify.');
@@ -60,11 +51,9 @@ const Callback: React.FC = () => {
       }
     };
 
-    // Only process if we haven't already processed this callback
-    if (processing) {
-      processCallback();
-    }
-  }, [location, navigate, checkAuthStatus, processing]);
+    processCallback();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   if (processing) {
     return (

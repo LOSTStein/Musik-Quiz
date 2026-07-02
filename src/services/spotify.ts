@@ -5,21 +5,43 @@ const api = axios.create({
   baseURL: 'https://api.spotify.com/v1',
 });
 
-// Request interceptor to add token to every request
+// Request interceptor: refresh first (60s early so requests never go out with
+// a token about to expire), then attach the *current* token from storage.
 api.interceptors.request.use(async (config) => {
-  const token = localStorage.getItem('spotify_access_token');
   const expiry = localStorage.getItem('spotify_token_expiry');
-  
-  // Check if token is expired
-  if (expiry && Number(expiry) < Date.now()) {
+
+  if (expiry && Number(expiry) < Date.now() + 60_000) {
     await refreshAccessToken();
   }
-  
+
+  const token = localStorage.getItem('spotify_access_token');
+
   if (token) {
     config.headers.Authorization = `Bearer ${token}`;
   }
-  
+
   return config;
+});
+
+// Response interceptor: on 401, refresh once and retry the request once.
+api.interceptors.response.use(undefined, async (error) => {
+  const original = error.config as (typeof error.config & { _retried?: boolean }) | undefined;
+
+  if (error.response?.status === 401 && original && !original._retried) {
+    original._retried = true;
+
+    if (await refreshAccessToken()) {
+      const token = localStorage.getItem('spotify_access_token');
+
+      if (token) {
+        original.headers.Authorization = `Bearer ${token}`;
+      }
+
+      return api.request(original);
+    }
+  }
+
+  return Promise.reject(error);
 });
 
 export const getUserProfile = async () => {
