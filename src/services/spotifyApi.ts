@@ -8,7 +8,6 @@ import {
   PagingObject,
   Playlist,
   PlaylistTrackItem,
-  SavedTrackItem,
   Track,
   TrackSource,
   UserProfile,
@@ -34,9 +33,12 @@ api.interceptors.request.use(async (config) => {
   return config;
 });
 
-// Response interceptor: on 401, refresh once and retry the request once.
+// Response interceptor: on 401, refresh the token and retry once; on 429
+// (rate limit), wait out Retry-After (capped) and retry once.
 api.interceptors.response.use(undefined, async (error) => {
-  const original = error.config as (typeof error.config & { _retried?: boolean }) | undefined;
+  const original = error.config as
+    | (typeof error.config & { _retried?: boolean; _retried429?: boolean })
+    | undefined;
 
   if (error.response?.status === 401 && original && !original._retried) {
     original._retried = true;
@@ -50,6 +52,16 @@ api.interceptors.response.use(undefined, async (error) => {
 
       return api.request(original);
     }
+  }
+
+  if (error.response?.status === 429 && original && !original._retried429) {
+    original._retried429 = true;
+
+    // Retry-After is often not CORS-exposed — fall back to 1s, cap at 5s
+    const retryAfterSeconds = Math.min(Number(error.response.headers?.['retry-after']) || 1, 5);
+    await new Promise((resolve) => setTimeout(resolve, retryAfterSeconds * 1000));
+
+    return api.request(original);
   }
 
   return Promise.reject(error);
@@ -184,14 +196,40 @@ const loadPlaylistTracks = async (playlistId: string): Promise<Track[]> => {
   return items.map((item) => item.track).filter(isPlayable);
 };
 
-const loadSavedTracks = async (): Promise<Track[]> => {
-  const items = await fetchAllPages<SavedTrackItem>(
-    async (limit, offset) =>
-      (await api.get('/me/tracks', { params: { limit, offset, market: 'from_token' } })).data,
-    { pageSize: 50, maxItems: 500 }
-  );
+const MAX_DRAW_ATTEMPTS = 25;
 
-  return items.map((item) => item.track).filter(isPlayable);
+/**
+ * Lazy sampler for Liked Songs: instead of downloading the whole (potentially
+ * huge) library upfront, shuffle a deck of *offsets* and fetch one track per
+ * round. Full-library coverage, no repeats, no request burst on page entry.
+ */
+const createLikedSongsSampler = () => {
+  let deckPromise: Promise<number[]> | null = null;
+
+  const getDeck = () =>
+    (deckPromise ??= getSavedTracksCount().then((total) =>
+      shuffle(Array.from({ length: total }, (_, index) => index))
+    ));
+
+  return async (): Promise<Track | null> => {
+    const deck = await getDeck();
+
+    for (let attempt = 0; deck.length > 0; attempt++) {
+      if (attempt >= MAX_DRAW_ATTEMPTS) {
+        throw new Error('Could not find a playable track in your Liked Songs.');
+      }
+
+      const offset = deck.pop()!;
+      const response = await api.get('/me/tracks', {
+        params: { limit: 1, offset, market: 'from_token' },
+      });
+      const track = response.data.items?.[0]?.track;
+
+      if (isPlayable(track)) return track;
+    }
+
+    return null; // every liked song has been played
+  };
 };
 
 const loadAlbumTracks = async (album: Album): Promise<Track[]> => {
@@ -240,7 +278,7 @@ export const createTrackSourceClient = (source: TrackSource): TrackSourceClient 
     case 'liked':
       return {
         getName: async () => 'Liked Songs',
-        getRandomTrack: createShuffleBag(loadSavedTracks),
+        getRandomTrack: createLikedSongsSampler(),
       };
   }
 };

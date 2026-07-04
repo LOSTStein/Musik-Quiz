@@ -268,8 +268,17 @@ export const useSpotifyPlayer = (track: Track | null) => {
         sdkDeviceDeadRef.current = true;
       }
 
-      // 2. Any other Spotify Connect device (desktop app, phone, speaker)
-      const devices = await getAvailableDevices();
+      // 2. Any other Spotify Connect device (desktop app, phone, speaker).
+      // A failed device query must not end the cascade silently — treat it
+      // as "no devices" so the visible message below is shown.
+      let devices: Awaited<ReturnType<typeof getAvailableDevices>> = [];
+
+      try {
+        devices = await getAvailableDevices();
+      } catch (error) {
+        console.error('Failed to query Spotify devices:', error);
+      }
+
       const fallback =
         devices.find((device) => device.is_active && device.id && device.id !== deviceId) ??
         devices.find((device) => device.id && device.id !== deviceId);
@@ -286,8 +295,9 @@ export const useSpotifyPlayer = (track: Track | null) => {
       setPlaybackError(
         'No playback device available. Open Spotify on this computer or your phone, then press play again.'
       );
-    } catch {
-      // tryStartPlayback already set a specific error message
+    } catch (error) {
+      // Only tryStartPlayback throws to here, after setting a visible message
+      console.error('Playback failed:', error);
     }
   };
 

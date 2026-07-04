@@ -54,10 +54,6 @@ export interface PlaylistTrackItem {
   track: Track | null;
 }
 
-export interface SavedTrackItem {
-  track: Track | null;
-}
-
 export interface PagingObject<T> {
   items: T[];
   total: number;
