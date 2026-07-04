@@ -27,7 +27,7 @@ const COIN_RULES = [
     text:
       "If your opponent guesses a year that you think is wrong, you can bet a coin and place " +
       "that year on your own timeline. If your opponent is wrong and you're right, you win " +
-      "the coin. But if your opponent is right, you lose your coin either way.",
+      "the song. You can keep it in your timeline. But if your opponent is right, you lose your coin either way.",
   },
 ];
 
