@@ -1,117 +1,121 @@
 import React, { useState } from 'react';
-import Button from '../components/Button';
-import CategoryTabs, { CategorySelection } from '../components/CategoryTabs';
-import LoadingScreen from '../components/LoadingScreen';
+import HowToPlay from '../components/HowToPlay';
+import LibrarySidebar from '../components/LibrarySidebar';
 import PlaylistGrid from '../components/PlaylistGrid';
-import SearchBar from '../components/SearchBar';
-import SortControls from '../components/SortControls';
+import QuickPicks from '../components/QuickPicks';
+import SuggestionShelf from '../components/SuggestionShelf';
+import TopBar from '../components/TopBar';
 import { useAuth } from '../context/AuthContext';
 import { usePlaylists } from '../hooks/usePlaylists';
 import { SearchType, useSpotifySearch } from '../hooks/useSpotifySearch';
-import { SortOrder, sortItems } from '../utils/sort';
-import SpotifyIcon from '../pic/Spotify_icon.svg.png';
+import { getGreeting } from '../utils/greeting';
+import { sortItems } from '../utils/sort';
+
+const SEARCH_TYPES: { key: SearchType; label: string }[] = [
+  { key: 'all', label: 'All' },
+  { key: 'playlists', label: 'Playlists' },
+  { key: 'albums', label: 'Albums' },
+];
 
 const Home: React.FC = () => {
-  const { user, logout } = useAuth();
+  const { user } = useAuth();
   const { categories, loading } = usePlaylists();
 
   const [searchTerm, setSearchTerm] = useState<string>('');
   const [searchType, setSearchType] = useState<SearchType>('all');
-  const [sortOrder, setSortOrder] = useState<SortOrder>('name');
-  const [activeCategory, setActiveCategory] = useState<CategorySelection>('all');
+  const [mobileTab, setMobileTab] = useState<'home' | 'library'>('home');
 
   const { results, searching, isSearchMode } = useSpotifySearch(searchTerm, searchType);
 
-  const handleCategoryChange = (category: CategorySelection) => {
-    setActiveCategory(category);
-    setSearchTerm('');
-  };
+  // Liked Songs first, then the user's own playlists by size
+  const quickPicks = [...categories.featured, ...sortItems(categories.owned, 'tracks')].slice(0, 6);
 
-  const items = isSearchMode
-    ? results
-    : activeCategory === 'all'
-      ? [...categories.featured, ...categories.owned, ...categories.followed, ...categories.collaborative]
-      : categories[activeCategory];
-  const visibleItems = sortItems(items, sortOrder);
+  const searchResults = (
+    <div>
+      <div className="flex items-center justify-between mb-4 flex-wrap gap-3">
+        <div className="flex gap-2">
+          {SEARCH_TYPES.map(({ key, label }) => (
+            <button
+              key={key}
+              onClick={() => setSearchType(key)}
+              className={`px-3 py-1 rounded-full text-sm font-medium transition ${
+                searchType === key ? 'bg-[#18d860] text-black' : 'bg-[#242424] text-white hover:bg-[#333]'
+              }`}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+        <div className="flex items-center gap-4">
+          <p className="text-gray-400 text-sm">
+            {searching ? 'Searching…' : `${results.length} result${results.length !== 1 ? 's' : ''}`}
+          </p>
+          <button onClick={() => setSearchTerm('')} className="text-[#18d860] text-sm hover:underline">
+            ✕ Clear search
+          </button>
+        </div>
+      </div>
 
-  if (loading) {
-    return <LoadingScreen message="Loading your playlists..." />;
-  }
+      <PlaylistGrid items={results} />
+
+      {results.length === 0 && !searching && (
+        <div className="text-center py-12 bg-[#181818] rounded-lg">
+          <p className="text-gray-400 text-lg">No results found</p>
+          <p className="text-gray-500 text-sm mt-1">Try a different search term or type</p>
+        </div>
+      )}
+    </div>
+  );
+
+  const feed = (
+    <div className="flex flex-col gap-8">
+      <h1 className="text-white text-3xl font-bold">
+        {getGreeting()}, {user?.display_name?.split(' ')[0] ?? 'player'}
+      </h1>
+      {quickPicks.length > 0 && <QuickPicks items={quickPicks} />}
+      <SuggestionShelf onPick={setSearchTerm} />
+      <HowToPlay />
+    </div>
+  );
 
   return (
-    <div className="min-h-screen bg-spotify-black">
-      <header className="bg-gradient-to-r from-[#18181b] to-[#18d862de] py-6 shadow-lg">
-        <div className="max-w-6xl mx-auto px-4 flex justify-between items-center">
-          <div className="flex items-center space-x-4">
-            <img src={SpotifyIcon} alt="Spotify Icon" className="h-14 w-14 mr-2" />
-            {user?.images?.[0]?.url && (
-              <img
-                src={user.images[0].url}
-                alt="Profile"
-                className="w-12 h-12 rounded-full border-2 border-white"
-              />
-            )}
-            <h2 className="text-2xl font-bold text-white">
-              Welcome, {user?.display_name || 'Spotify User'}
-            </h2>
-          </div>
-          <Button onClick={logout}>Logout</Button>
-        </div>
-      </header>
+    <div className="min-h-screen bg-[#121212]">
+      <TopBar searchTerm={searchTerm} onSearchTermChange={setSearchTerm} searching={searching} />
 
-      <main className="max-w-6xl mx-auto px-4 py-8">
-        <div className="mb-8">
-          <h1 className="text-3xl font-bold mb-2 text-white">Your Music Collection</h1>
-          <p className="text-gray-300">Select a playlist or album to play the hidden track challenge</p>
+      {/* Mobile: segmented Home / Library control */}
+      <div className="md:hidden flex p-2 gap-2 bg-black">
+        {(['home', 'library'] as const).map((tab) => (
+          <button
+            key={tab}
+            onClick={() => setMobileTab(tab)}
+            className={`flex-1 py-1.5 rounded-full text-sm font-medium transition ${
+              mobileTab === tab ? 'bg-[#18d860] text-black' : 'bg-[#242424] text-white'
+            }`}
+          >
+            {tab === 'home' ? 'Home' : 'Your Library'}
+          </button>
+        ))}
+      </div>
+
+      <div className="flex">
+        {/* Desktop sidebar with its own scroll area */}
+        <div className="hidden md:block w-72 shrink-0 sticky top-16 h-[calc(100vh-4rem)]">
+          <LibrarySidebar categories={categories} loading={loading} />
         </div>
 
-        {!isSearchMode && (
-          <CategoryTabs categories={categories} active={activeCategory} onChange={handleCategoryChange} />
-        )}
-
-        <div className="flex flex-col md:flex-row justify-between items-center mb-6 gap-4">
-          <SearchBar
-            searchTerm={searchTerm}
-            onSearchTermChange={setSearchTerm}
-            searchType={searchType}
-            onSearchTypeChange={setSearchType}
-            searching={searching}
-            isSearchMode={isSearchMode}
-          />
-          <SortControls
-            sortOrder={sortOrder}
-            onChange={setSortOrder}
-            ownerLabel={searchType === 'albums' ? 'Artist' : 'Owner'}
-          />
-        </div>
-
-        {isSearchMode && (
-          <div className="mb-4 flex items-center justify-between">
-            <p className="text-gray-400">
-              {searching
-                ? 'Searching...'
-                : `Found ${visibleItems.length} result${visibleItems.length !== 1 ? 's' : ''}`}
-            </p>
-            <button
-              onClick={() => setSearchTerm('')}
-              className="text-[#18d860] hover:text-[#18d860]/80 text-sm"
-            >
-              ← Back to your playlists
-            </button>
-          </div>
-        )}
-
-        <PlaylistGrid items={visibleItems} />
-
-        {visibleItems.length === 0 && !searching && (
-          <div className="text-center py-12 bg-gray-800 rounded-lg">
-            <p className="text-gray-400 text-lg mb-2">
-              {isSearchMode ? 'No results found' : 'No playlists found'}
-            </p>
-            {searchTerm && <p className="text-gray-500">Try a different search term or search type</p>}
-          </div>
-        )}
-      </main>
+        <main className="flex-1 min-w-0 p-4 md:p-8">
+          {isSearchMode ? (
+            searchResults
+          ) : (
+            <>
+              <div className="md:hidden">
+                {mobileTab === 'home' ? feed : <LibrarySidebar categories={categories} loading={loading} />}
+              </div>
+              <div className="hidden md:block">{feed}</div>
+            </>
+          )}
+        </main>
+      </div>
     </div>
   );
 };

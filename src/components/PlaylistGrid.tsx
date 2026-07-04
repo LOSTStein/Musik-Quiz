@@ -2,7 +2,7 @@ import React from 'react';
 import { Link } from 'react-router-dom';
 import { CollectionItem } from '../types/spotify';
 
-const getItemRoute = (item: CollectionItem): string => {
+export const getItemRoute = (item: CollectionItem): string => {
   switch (item.type) {
     case 'liked':
       return '/liked-songs';
