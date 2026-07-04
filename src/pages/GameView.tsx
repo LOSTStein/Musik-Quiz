@@ -69,7 +69,9 @@ const GameView: React.FC<GameViewProps> = ({ sourceKind }) => {
       <GameHeader title={collectionName} />
 
       <main className="py-8">
+        {/* key: a new track remounts the card so it never animates backwards */}
         <HiddenCover
+          key={track.id}
           revealed={revealed}
           coverUrl={track.album.images[0]?.url}
           onReveal={() => setRevealed(true)}
