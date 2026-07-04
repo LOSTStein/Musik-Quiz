@@ -131,21 +131,45 @@ export const getSavedTracksCount = async (): Promise<number> =>
   (await api.get('/me/tracks', { params: { limit: 1 } })).data.total;
 
 // ---------------------------------------------------------------------------
-// Search (results may contain null entries — a known Spotify API quirk)
+// Search. Since Nov 2024 Spotify hides its own editorial playlists from newer
+// apps: matching result slots come back as null. Popular queries ("80s hits")
+// can null out nearly a whole page, so we keep paging until enough real,
+// user-created results are collected.
 // ---------------------------------------------------------------------------
 
-export const searchPlaylists = async (
+const SEARCH_PAGE_SIZE = 50;
+const SEARCH_MAX_PAGES = 3;
+
+const searchPaged = async <T>(
+  type: 'playlist' | 'album',
+  key: 'playlists' | 'albums',
   query: string,
-  limit = 20
-): Promise<(Playlist | null)[]> => {
-  const response = await api.get('/search', { params: { q: query, type: 'playlist', limit } });
-  return response.data.playlists?.items ?? [];
+  wanted: number,
+  signal?: AbortSignal
+): Promise<T[]> => {
+  const collected: T[] = [];
+
+  for (let page = 0; page < SEARCH_MAX_PAGES && collected.length < wanted; page++) {
+    const response = await api.get('/search', {
+      params: { q: query, type, limit: SEARCH_PAGE_SIZE, offset: page * SEARCH_PAGE_SIZE },
+      signal,
+    });
+
+    const paging = response.data[key];
+    const items: (T | null)[] = paging?.items ?? [];
+    collected.push(...items.filter((item): item is T => item !== null));
+
+    if (!paging?.next) break;
+  }
+
+  return collected.slice(0, wanted);
 };
 
-export const searchAlbums = async (query: string, limit = 20): Promise<(Album | null)[]> => {
-  const response = await api.get('/search', { params: { q: query, type: 'album', limit } });
-  return response.data.albums?.items ?? [];
-};
+export const searchPlaylists = (query: string, wanted = 24, signal?: AbortSignal): Promise<Playlist[]> =>
+  searchPaged<Playlist>('playlist', 'playlists', query, wanted, signal);
+
+export const searchAlbums = (query: string, wanted = 24, signal?: AbortSignal): Promise<Album[]> =>
+  searchPaged<Album>('album', 'albums', query, wanted, signal);
 
 // ---------------------------------------------------------------------------
 // Random-track strategies per source (draw without replacement)

@@ -6,10 +6,14 @@ import { albumToCollectionItem, playlistToCollectionItem } from '../utils/mapper
 
 export type SearchType = 'all' | 'playlists' | 'albums';
 
-const DEBOUNCE_MS = 500;
-const MIN_QUERY_LENGTH = 3;
+const DEBOUNCE_MS = 300;
+const MIN_QUERY_LENGTH = 2;
 
-/** Debounced Spotify search for playlists and/or albums. */
+/**
+ * Live Spotify search: results update as the user types. Previous results
+ * stay visible while the next query loads (no flicker), and superseded
+ * requests are aborted.
+ */
 export const useSpotifySearch = (searchTerm: string, searchType: SearchType) => {
   const { user } = useAuth();
   const [results, setResults] = useState<CollectionItem[]>([]);
@@ -27,16 +31,22 @@ export const useSpotifySearch = (searchTerm: string, searchType: SearchType) => 
     }
 
     let cancelled = false;
+    const controller = new AbortController();
+
+    // Spinner on immediately — the search should feel live while debouncing
+    setSearching(true);
 
     const timeoutId = setTimeout(async () => {
-      setSearching(true);
-
-      const limit = searchType === 'all' ? 25 : 50;
+      const wanted = searchType === 'all' ? 20 : 40;
 
       // allSettled: one failing search shouldn't hide the other's results
       const [playlistsResult, albumsResult] = await Promise.allSettled([
-        searchType !== 'albums' ? searchPlaylists(query, limit) : Promise.resolve([]),
-        searchType !== 'playlists' ? searchAlbums(query, limit) : Promise.resolve([]),
+        searchType !== 'albums'
+          ? searchPlaylists(query, wanted, controller.signal)
+          : Promise.resolve([]),
+        searchType !== 'playlists'
+          ? searchAlbums(query, wanted, controller.signal)
+          : Promise.resolve([]),
       ]);
 
       if (cancelled) return;
@@ -48,18 +58,15 @@ export const useSpotifySearch = (searchTerm: string, searchType: SearchType) => 
       if (albumsResult.status === 'rejected') console.error('Album search failed:', albumsResult.reason);
 
       setResults([
-        ...playlists
-          .filter((playlist): playlist is NonNullable<typeof playlist> => playlist !== null)
-          .map((playlist) => playlistToCollectionItem(playlist, userId)),
-        ...albums
-          .filter((album): album is NonNullable<typeof album> => album !== null)
-          .map(albumToCollectionItem),
+        ...playlists.map((playlist) => playlistToCollectionItem(playlist, userId)),
+        ...albums.map(albumToCollectionItem),
       ]);
       setSearching(false);
     }, DEBOUNCE_MS);
 
     return () => {
       cancelled = true;
+      controller.abort();
       clearTimeout(timeoutId);
     };
   }, [query, searchType, userId, isSearchMode]);

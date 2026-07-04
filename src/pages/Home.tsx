@@ -59,9 +59,12 @@ const Home: React.FC = () => {
       <PlaylistGrid items={results} />
 
       {results.length === 0 && !searching && (
-        <div className="text-center py-12 bg-[#181818] rounded-lg">
+        <div className="text-center py-12 bg-[#181818] rounded-lg px-6">
           <p className="text-gray-400 text-lg">No results found</p>
-          <p className="text-gray-500 text-sm mt-1">Try a different search term or type</p>
+          <p className="text-gray-500 text-sm mt-1">
+            Try a different search term or type. Note: Spotify doesn't share its own editorial
+            playlists with third-party apps — user-created playlists and albums work best.
+          </p>
         </div>
       )}
     </div>
