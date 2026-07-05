@@ -1,4 +1,5 @@
 import {
+  BUY_CARD_COST,
   GameAction,
   GameState,
   STARTING_COINS,
@@ -40,8 +41,8 @@ describe('initGame', () => {
   it('starts with two coins each and one random anchor card per team', () => {
     const state = initGame([1975, 1988]);
     expect(state.teams[0].coins).toBe(STARTING_COINS);
-    expect(state.teams[0].timeline).toEqual([{ track: null, year: 1975 }]);
-    expect(state.teams[1].timeline).toEqual([{ track: null, year: 1988 }]);
+    expect(state.teams[0].timeline).toEqual([{ track: null, year: 1975, label: 'Start card' }]);
+    expect(state.teams[1].timeline).toEqual([{ track: null, year: 1988, label: 'Start card' }]);
     expect(state.activeTeam).toBe(0);
     expect(state.phase).toBe('placing');
     expect(state.placementIndex).toBe(1); // slot above the anchor
@@ -213,6 +214,37 @@ describe('challenge', () => {
     expect(state.lastReveal?.challengerWon).toBe(false);
     expect(state.teams[1].coins).toBe(STARTING_COINS);
     expect(state.teams[1].timeline).toHaveLength(1);
+  });
+});
+
+describe('buyCard', () => {
+  const richGame = (anchor = 1950): GameState => {
+    const state = game(anchor);
+    return { ...state, teams: [{ ...state.teams[0], coins: BUY_CARD_COST }, state.teams[1]] };
+  };
+
+  it('inserts a sorted bonus year card for 3 coins', () => {
+    const state = run(richGame(), { type: 'buyCard', team: 0, year: 1990 });
+    expect(state.teams[0].coins).toBe(0);
+    expect(state.teams[0].timeline.map((c) => c.year)).toEqual([1950, 1990]);
+    expect(state.teams[0].timeline[1].label).toBe('Bonus card');
+    expect(songCount(state.teams[0])).toBe(0); // doesn't count toward the win
+  });
+
+  it('requires 3 coins and the placing phase', () => {
+    const poor = game(); // only 2 coins
+    expect(gameReducer(poor, { type: 'buyCard', team: 0, year: 1990 })).toBe(poor);
+
+    let revealed = run(richGame(), { type: 'reveal', track: track('1994') });
+    expect(gameReducer(revealed, { type: 'buyCard', team: 0, year: 1990 })).toBe(revealed);
+  });
+
+  it('keeps the pending blank card between the same neighbors', () => {
+    // Anchor 1980, blank at slot 1 (above the anchor); buying 1960 inserts
+    // below the anchor, so the blank must shift to slot 2
+    const state = run(richGame(1980), { type: 'buyCard', team: 0, year: 1960 });
+    expect(state.teams[0].timeline.map((c) => c.year)).toEqual([1960, 1980]);
+    expect(state.placementIndex).toBe(2);
   });
 });
 

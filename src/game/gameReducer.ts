@@ -5,11 +5,14 @@ import { getReleaseYear } from '../utils/date';
 // everyone starts with 2 coins.
 export const WINNING_CARDS = 10;
 export const STARTING_COINS = 2;
+export const BUY_CARD_COST = 3;
 
 export interface TimelineCard {
-  /** null = the random start-year anchor card (doesn't count as a song). */
+  /** null = a track-less year card (start anchor or bought bonus card). */
   track: Track | null;
   year: number;
+  /** Display label for track-less year cards. */
+  label?: string;
 }
 
 export interface TeamState {
@@ -42,6 +45,7 @@ export type GameAction =
   | { type: 'moveCard'; team: TeamId; dir: -1 | 1 }
   | { type: 'betSong'; team: TeamId }
   | { type: 'challenge' }
+  | { type: 'buyCard'; team: TeamId; year: number }
   | { type: 'reveal'; track: Track }
   | { type: 'resolveSongBet'; correct: boolean }
   | { type: 'nextRound' };
@@ -52,21 +56,29 @@ export const otherTeam = (team: TeamId): TeamId => (team === 0 ? 1 : 0);
 export const songCount = (team: TeamState): number =>
   team.timeline.filter((card) => card.track !== null).length;
 
-// 1970 through the current year — the range most deck songs come from, so the
-// anchor lands amid the action and the first placements are real decisions
-const ANCHOR_MIN_YEAR = 1970;
+// 1970 through the current year — the range most deck songs come from, so
+// anchor and bonus years land amid the action
+const MIN_RANDOM_YEAR = 1970;
 
-const randomAnchorYear = (): number => {
+export const randomTimelineYear = (): number => {
   const currentYear = new Date().getFullYear();
-  return ANCHOR_MIN_YEAR + Math.floor(Math.random() * (currentYear - ANCHOR_MIN_YEAR + 1));
+  return MIN_RANDOM_YEAR + Math.floor(Math.random() * (currentYear - MIN_RANDOM_YEAR + 1));
 };
 
 export const initGame = (
-  anchors: [number, number] = [randomAnchorYear(), randomAnchorYear()]
+  anchors: [number, number] = [randomTimelineYear(), randomTimelineYear()]
 ): GameState => ({
   teams: [
-    { name: 'Team 1', coins: STARTING_COINS, timeline: [{ track: null, year: anchors[0] }] },
-    { name: 'Team 2', coins: STARTING_COINS, timeline: [{ track: null, year: anchors[1] }] },
+    {
+      name: 'Team 1',
+      coins: STARTING_COINS,
+      timeline: [{ track: null, year: anchors[0], label: 'Start card' }],
+    },
+    {
+      name: 'Team 2',
+      coins: STARTING_COINS,
+      timeline: [{ track: null, year: anchors[1], label: 'Start card' }],
+    },
   ],
   activeTeam: 0,
   phase: 'placing',
@@ -88,6 +100,12 @@ const insertCard = (timeline: TimelineCard[], index: number, card: TimelineCard)
   card,
   ...timeline.slice(index),
 ];
+
+/** First slot whose successor is younger — keeps the timeline sorted. */
+const sortedInsertIndex = (timeline: TimelineCard[], year: number): number => {
+  const index = timeline.findIndex((card) => card.year > year);
+  return index === -1 ? timeline.length : index;
+};
 
 const clamp = (value: number, max: number): number => Math.min(Math.max(value, 0), max);
 
@@ -143,6 +161,38 @@ export const gameReducer = (state: GameState, action: GameAction): GameState => 
         teams,
         challenge: { challenger, index: teams[challenger].timeline.length },
       };
+    }
+
+    case 'buyCard': {
+      if (state.phase !== 'placing') return state;
+      if (state.teams[action.team].coins < BUY_CARD_COST) return state;
+
+      const team = state.teams[action.team];
+      const index = sortedInsertIndex(team.timeline, action.year);
+
+      const teams: [TeamState, TeamState] = [...state.teams];
+      teams[action.team] = {
+        ...team,
+        coins: team.coins - BUY_CARD_COST,
+        timeline: insertCard(team.timeline, index, {
+          track: null,
+          year: action.year,
+          label: 'Bonus card',
+        }),
+      };
+
+      // Keep a pending blank card between the same neighbors
+      let placementIndex = state.placementIndex;
+      if (action.team === state.activeTeam && index <= placementIndex) {
+        placementIndex += 1;
+      }
+
+      let challenge = state.challenge;
+      if (challenge && action.team === challenge.challenger && index <= challenge.index) {
+        challenge = { ...challenge, index: challenge.index + 1 };
+      }
+
+      return { ...state, teams, placementIndex, challenge };
     }
 
     case 'reveal': {

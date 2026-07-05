@@ -11,10 +11,10 @@ import { RestartIcon } from '../components/icons';
 import TrackReveal from '../components/TrackReveal';
 import RoundResult from '../components/game/RoundResult';
 import SongBetPrompt from '../components/game/SongBetPrompt';
-import TeamActions from '../components/game/TeamActions';
+import TeamActions, { teamActionClass } from '../components/game/TeamActions';
 import Timeline from '../components/game/Timeline';
 import VictoryScreen from '../components/game/VictoryScreen';
-import { TeamId, WINNING_CARDS, songCount } from '../game/gameReducer';
+import { BUY_CARD_COST, TeamId, WINNING_CARDS, songCount } from '../game/gameReducer';
 import { useTeamGame } from '../game/useTeamGame';
 import { useRandomTrack } from '../hooks/useRandomTrack';
 import { useSpotifyPlayer } from '../hooks/useSpotifyPlayer';
@@ -116,6 +116,14 @@ const GameView: React.FC<GameViewProps> = ({ sourceKind }) => {
 
     return (
       <div className="w-32 sm:w-44 lg:w-56 xl:w-64 shrink-0">
+        <button
+          className={`${teamActionClass} mb-4`}
+          onClick={() => game.buyCard(teamId)}
+          disabled={!game.canBuyCard(teamId)}
+          title={`Buy a random year card for ${BUY_CARD_COST} coins — an extra reference point (doesn't count toward the ten)`}
+        >
+          💳 Buy card ({BUY_CARD_COST}🪙)
+        </button>
         <Timeline
           team={gameState.teams[teamId]}
           isActive={gameState.activeTeam === teamId}

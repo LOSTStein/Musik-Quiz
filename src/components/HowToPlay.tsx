@@ -29,6 +29,13 @@ const COIN_RULES = [
       "that year on your own timeline. If your opponent is wrong and you're right, you win " +
       "the song. You can keep it in your timeline. But if your opponent is right, you lose your coin either way.",
   },
+  {
+    icon: '💳',
+    title: 'Buy a year card',
+    text:
+      'Spend three coins to add a random year to your timeline as an extra reference point. ' +
+      "It doesn't count toward your ten songs.",
+  },
 ];
 
 const HowToPlay: React.FC = () => (
@@ -64,7 +71,7 @@ const HowToPlay: React.FC = () => (
     {/* Betting rules */}
     <h3 className="text-white font-semibold mb-1">Betting with coins</h3>
     <p className="text-gray-400 text-sm mb-3">You start the game with two coins.</p>
-    <div className="grid sm:grid-cols-2 gap-4">
+    <div className="grid sm:grid-cols-3 gap-4">
       {COIN_RULES.map(({ icon, title, text }) => (
         <div key={title} className="bg-[#242424] rounded-lg p-4">
           <p className="text-white font-semibold mb-1">

@@ -2,8 +2,6 @@ import React from 'react';
 import { TeamState, WINNING_CARDS, songCount } from '../../game/gameReducer';
 import { BlankCard, EmptySlot, RevealedCard } from './TimelineCardView';
 
-// Anchor card + the ten songs needed to win
-const TOTAL_SLOTS = WINNING_CARDS + 1;
 
 interface TimelineProps {
   team: TeamState;
@@ -23,8 +21,11 @@ interface TimelineProps {
 const Timeline: React.FC<TimelineProps> = ({ team, isActive, blankAt, onMove }) => {
   const rows: React.ReactNode[] = [];
 
-  const usedRows = team.timeline.length + (blankAt !== undefined && onMove ? 1 : 0);
-  for (let i = usedRows; i < TOTAL_SLOTS; i++) {
+  // One faint placeholder per song still needed to win (bought year cards
+  // grow the column instead of using up placeholders)
+  const blankShown = blankAt !== undefined && onMove ? 1 : 0;
+  const placeholders = Math.max(0, WINNING_CARDS - songCount(team) - blankShown);
+  for (let i = 0; i < placeholders; i++) {
     rows.push(<EmptySlot key={`empty-${i}`} />);
   }
 

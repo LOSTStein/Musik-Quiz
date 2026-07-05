@@ -14,7 +14,7 @@ export const RevealedCard: React.FC<{ card: TimelineCard }> = ({ card }) => (
         {card.track.name} — {card.track.artists[0]?.name}
       </p>
     ) : (
-      <p className="text-gray-500 text-xs leading-tight italic">Start card</p>
+      <p className="text-gray-500 text-xs leading-tight italic">{card.label ?? 'Year card'}</p>
     )}
   </div>
 );
