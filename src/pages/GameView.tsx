@@ -9,6 +9,13 @@ import PlayButton from '../components/PlayButton';
 import RoundIconButton from '../components/RoundIconButton';
 import { RestartIcon } from '../components/icons';
 import TrackReveal from '../components/TrackReveal';
+import RoundResult from '../components/game/RoundResult';
+import SongBetPrompt from '../components/game/SongBetPrompt';
+import TeamActions from '../components/game/TeamActions';
+import Timeline from '../components/game/Timeline';
+import VictoryScreen from '../components/game/VictoryScreen';
+import { TeamId, WINNING_CARDS } from '../game/gameReducer';
+import { useTeamGame } from '../game/useTeamGame';
 import { useRandomTrack } from '../hooks/useRandomTrack';
 import { useSpotifyPlayer } from '../hooks/useSpotifyPlayer';
 import { TrackSource } from '../types/spotify';
@@ -32,10 +39,99 @@ const GameView: React.FC<GameViewProps> = ({ sourceKind }) => {
     useSpotifyPlayer(track);
   const [revealed, setRevealed] = useState<boolean>(false);
 
+  const [gameMode, setGameMode] = useState<boolean>(false);
+  const game = useTeamGame();
+  const { state: gameState } = game;
+
+  const toggleGameMode = () => {
+    if (gameMode) {
+      if (window.confirm('End the current game?')) setGameMode(false);
+    } else {
+      game.startGame();
+      // Flip the current card back so round 1 starts unrevealed (an already
+      // known song costs nothing: the first placement is always correct).
+      setRevealed(false);
+      setGameMode(true);
+    }
+  };
+
+  const handleReveal = () => {
+    if (gameMode && track && !revealed) game.reveal(track);
+    setRevealed(true);
+  };
+
   const handleNextTrack = async () => {
+    if (gameMode) {
+      const someoneWon = gameState.teams.some((team) => team.timeline.length >= WINNING_CARDS);
+      game.nextRound();
+      if (someoneWon) return; // VictoryScreen takes over — don't burn a track
+    }
+
     setRevealed(false);
     await stop();
     await nextTrack();
+  };
+
+  const handleNewGame = async () => {
+    game.startGame();
+    setRevealed(false);
+    await stop();
+    await nextTrack();
+  };
+
+  // In game mode the round must be revealed (and a pending song bet resolved)
+  // before moving on — skipping without a reveal would desync the board.
+  const nextLocked =
+    gameMode && (gameState.phase !== 'revealed' || !gameState.songBetResolved);
+
+  const gameModeToggle = (
+    <label className="flex items-center gap-2 cursor-pointer select-none shrink-0">
+      <span className="text-white text-sm font-medium hidden sm:block">Game Mode</span>
+      <button
+        role="switch"
+        aria-checked={gameMode}
+        onClick={toggleGameMode}
+        className={`w-11 h-6 rounded-full transition relative ${
+          gameMode ? 'bg-[#18d860]' : 'bg-gray-600'
+        }`}
+      >
+        <span
+          className={`absolute top-0.5 left-0.5 w-5 h-5 bg-white rounded-full transition-transform ${
+            gameMode ? 'translate-x-5' : ''
+          }`}
+        ></span>
+      </button>
+    </label>
+  );
+
+  const teamColumn = (teamId: TeamId) => {
+    const isPlacing = gameState.phase === 'placing';
+    const blankAt = !isPlacing
+      ? undefined
+      : gameState.activeTeam === teamId
+        ? gameState.placementIndex
+        : gameState.challenge?.challenger === teamId
+          ? gameState.challenge.index
+          : undefined;
+
+    return (
+      <div className="w-28 sm:w-36 lg:w-44 shrink-0">
+        <Timeline
+          team={gameState.teams[teamId]}
+          isActive={gameState.activeTeam === teamId}
+          blankAt={blankAt}
+          onMove={(dir) => game.moveCard(teamId, dir)}
+        />
+        <TeamActions
+          canBetSong={game.canBetSong(teamId)}
+          onBetSong={() => game.betSong(teamId)}
+          hasBet={gameState.songBet === teamId}
+          canChallenge={gameState.activeTeam !== teamId ? game.canChallenge : undefined}
+          onChallenge={gameState.activeTeam !== teamId ? game.challenge : undefined}
+          hasChallenged={gameState.challenge?.challenger === teamId}
+        />
+      </div>
+    );
   };
 
   if (loading) {
@@ -43,6 +139,28 @@ const GameView: React.FC<GameViewProps> = ({ sourceKind }) => {
   }
 
   if (exhausted) {
+    if (gameMode) {
+      const [teamA, teamB] = gameState.teams;
+      const winner =
+        teamA.timeline.length === teamB.timeline.length
+          ? null
+          : teamA.timeline.length > teamB.timeline.length
+            ? 0
+            : 1;
+
+      return (
+        <VictoryScreen
+          teams={gameState.teams}
+          winner={winner}
+          deckExhausted
+          onExit={() => {
+            setGameMode(false);
+            navigate('/home');
+          }}
+        />
+      );
+    }
+
     return (
       <ErrorScreen
         title="All tracks played! 🎉"
@@ -66,68 +184,118 @@ const GameView: React.FC<GameViewProps> = ({ sourceKind }) => {
 
   return (
     <div className="min-h-screen bg-zinc-900">
-      <GameHeader title={collectionName} />
+      <GameHeader title={collectionName} actions={gameModeToggle} />
 
-      <main className="py-8">
-        {/* key: a new track remounts the card so it never animates backwards */}
-        <HiddenCover
-          key={track.id}
-          revealed={revealed}
-          coverUrl={track.album.images[0]?.url}
-          onReveal={() => setRevealed(true)}
-        />
+      <main className="py-8 px-2 sm:px-4">
+        {gameMode && gameState.phase === 'placing' && (
+          <div className="text-center mb-4">
+            <p className="text-white font-medium">
+              {gameState.teams[gameState.activeTeam].name}&apos;s turn — place the card in your
+              timeline
+            </p>
+            {gameState.challenge && (
+              <p className="text-yellow-300 text-xs mt-1">
+                ⚔️ {gameState.teams[gameState.challenge.challenger].name} is challenging — place
+                your card too!
+              </p>
+            )}
+          </div>
+        )}
 
-        <div className="flex justify-center items-center space-x-6 mt-6">
-          {/* Play / Pause / Continue */}
-          <PlayButton
-            playing={playing}
-            disabled={!canPlay}
-            title={
-              playing
-                ? 'Pause'
-                : paused
-                  ? 'Continue'
-                  : usingPreview
-                    ? 'Play Preview'
-                    : 'Play Full Song'
-            }
-            onClick={playing ? pause : paused ? resume : play}
-          />
+        <div className={gameMode ? 'flex justify-center items-start gap-2 sm:gap-4 max-w-6xl mx-auto' : ''}>
+          {gameMode && teamColumn(0)}
 
-          {/* From the beginning — only useful once the song is paused */}
-          {paused && (
-            <RoundIconButton
-              colorClassName="bg-white hover:bg-gray-200 text-[#18d860]"
-              title="From Beginning"
-              onClick={restart}
-            >
-              <RestartIcon />
-            </RoundIconButton>
-          )}
+          <div className={gameMode ? 'flex-1 min-w-0' : ''}>
+            {/* key: a new track remounts the card so it never animates backwards */}
+            <HiddenCover
+              key={track.id}
+              revealed={revealed}
+              coverUrl={track.album.images[0]?.url}
+              onReveal={handleReveal}
+              sizeClassName={gameMode ? 'w-40 h-40 sm:w-56 sm:h-56 lg:w-72 lg:h-72' : 'w-80 h-80'}
+            />
 
-          <Button className="px-6 py-3 text-lg disabled:opacity-50" onClick={handleNextTrack}>
-            Next Track
-          </Button>
+            <div className="flex justify-center items-center space-x-6 mt-6">
+              {/* Play / Pause / Continue */}
+              <PlayButton
+                playing={playing}
+                disabled={!canPlay}
+                title={
+                  playing
+                    ? 'Pause'
+                    : paused
+                      ? 'Continue'
+                      : usingPreview
+                        ? 'Play Preview'
+                        : 'Play Full Song'
+                }
+                onClick={playing ? pause : paused ? resume : play}
+              />
+
+              {/* From the beginning — only useful once the song is paused */}
+              {paused && (
+                <RoundIconButton
+                  colorClassName="bg-white hover:bg-gray-200 text-[#18d860]"
+                  title="From Beginning"
+                  onClick={restart}
+                >
+                  <RestartIcon />
+                </RoundIconButton>
+              )}
+
+              <Button
+                className="px-6 py-3 text-lg disabled:opacity-50"
+                onClick={handleNextTrack}
+                disabled={nextLocked}
+                title={nextLocked ? 'Flip the card (and resolve bets) first' : undefined}
+              >
+                Next Track
+              </Button>
+            </div>
+
+            {usingPreview && !track.preview_url && (
+              <div className="flex justify-center mt-4">
+                <div className="bg-yellow-500 text-black px-4 py-2 rounded-lg text-sm max-w-md text-center">
+                  No 30-second preview available for this track
+                </div>
+              </div>
+            )}
+
+            {playbackError && (
+              <div className="flex justify-center mt-4">
+                <div className="bg-red-500/80 text-white px-4 py-2 rounded-lg text-sm max-w-md text-center">
+                  {playbackError}
+                </div>
+              </div>
+            )}
+
+            {gameMode && gameState.phase === 'revealed' && (
+              <>
+                <RoundResult state={gameState} />
+                {gameState.songBet !== null && !gameState.songBetResolved && (
+                  <SongBetPrompt
+                    teamName={gameState.teams[gameState.songBet].name}
+                    onResolve={game.resolveSongBet}
+                  />
+                )}
+              </>
+            )}
+          </div>
+
+          {gameMode && teamColumn(1)}
         </div>
-
-        {usingPreview && !track.preview_url && (
-          <div className="flex justify-center mt-4">
-            <div className="bg-yellow-500 text-black px-4 py-2 rounded-lg text-sm max-w-md text-center">
-              No 30-second preview available for this track
-            </div>
-          </div>
-        )}
-
-        {playbackError && (
-          <div className="flex justify-center mt-4">
-            <div className="bg-red-500/80 text-white px-4 py-2 rounded-lg text-sm max-w-md text-center">
-              {playbackError}
-            </div>
-          </div>
-        )}
 
         <TrackReveal track={track} revealed={revealed} />
       </main>
+
+      {gameMode && gameState.phase === 'gameover' && (
+        <VictoryScreen
+          teams={gameState.teams}
+          winner={gameState.winner}
+          onNewGame={handleNewGame}
+          onExit={() => setGameMode(false)}
+        />
+      )}
     </div>
   );
 };

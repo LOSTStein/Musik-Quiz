@@ -5,6 +5,8 @@ interface HiddenCoverProps {
   revealed: boolean;
   coverUrl?: string;
   onReveal: () => void;
+  /** Card dimensions; game mode uses a smaller card to fit the board. */
+  sizeClassName?: string;
 }
 
 /**
@@ -12,10 +14,15 @@ interface HiddenCoverProps {
  * album cover. Revealing rotates the card 180° around the Y axis. Both faces
  * stay mounted so the album image is fully loaded before the flip starts.
  */
-const HiddenCover: React.FC<HiddenCoverProps> = ({ revealed, coverUrl, onReveal }) => (
+const HiddenCover: React.FC<HiddenCoverProps> = ({
+  revealed,
+  coverUrl,
+  onReveal,
+  sizeClassName = 'w-80 h-80',
+}) => (
   <div className="flex justify-center mb-6">
     <div
-      className={`relative w-80 h-80 [perspective:1000px] ${revealed ? '' : 'cursor-pointer'}`}
+      className={`relative ${sizeClassName} [perspective:1000px] ${revealed ? '' : 'cursor-pointer'}`}
       onClick={onReveal}
     >
       <div

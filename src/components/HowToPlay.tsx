@@ -36,11 +36,15 @@ const HowToPlay: React.FC = () => (
     <h2 className="text-white text-xl font-bold mb-2">How to play</h2>
 
     {/* The goal */}
-    <p className="text-gray-300 mb-6">
+    <p className="text-gray-300 mb-2">
       Build a timeline with the songs you guess. Players take turns —{' '}
       <span className="text-[#18d860] font-semibold">
         the first with ten songs on their timeline wins.
       </span>
+    </p>
+    <p className="text-gray-400 text-sm mb-6">
+      Tip: turn on <span className="text-white font-medium">Game Mode</span> inside a deck and the
+      app tracks timelines and coins for two teams — no physical cards needed.
     </p>
 
     {/* One round, step by step */}
