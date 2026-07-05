@@ -11,8 +11,8 @@ export interface TimelineCard {
   /** null = a track-less year card (start anchor or bought bonus card). */
   track: Track | null;
   year: number;
-  /** Display label for track-less year cards. */
-  label?: string;
+  /** undefined = a won song. Anchors don't score; bonus cards do. */
+  kind?: 'anchor' | 'bonus';
 }
 
 export interface TeamState {
@@ -46,15 +46,17 @@ export type GameAction =
   | { type: 'betSong'; team: TeamId }
   | { type: 'challenge' }
   | { type: 'buyCard'; team: TeamId; year: number }
+  | { type: 'skipSong' }
+  | { type: 'skipTurn' }
   | { type: 'reveal'; track: Track }
   | { type: 'resolveSongBet'; correct: boolean }
   | { type: 'nextRound' };
 
 export const otherTeam = (team: TeamId): TeamId => (team === 0 ? 1 : 0);
 
-/** Only song cards count toward the win — the start-year anchor doesn't. */
-export const songCount = (team: TeamState): number =>
-  team.timeline.filter((card) => card.track !== null).length;
+/** Songs and bought bonus cards score; only the start anchor doesn't. */
+export const scoreCount = (team: TeamState): number =>
+  team.timeline.filter((card) => card.kind !== 'anchor').length;
 
 // 1970 through the current year — the range most deck songs come from, so
 // anchor and bonus years land amid the action
@@ -72,12 +74,12 @@ export const initGame = (
     {
       name: 'Team 1',
       coins: STARTING_COINS,
-      timeline: [{ track: null, year: anchors[0], label: 'Start card' }],
+      timeline: [{ track: null, year: anchors[0], kind: 'anchor' }],
     },
     {
       name: 'Team 2',
       coins: STARTING_COINS,
-      timeline: [{ track: null, year: anchors[1], label: 'Start card' }],
+      timeline: [{ track: null, year: anchors[1], kind: 'anchor' }],
     },
   ],
   activeTeam: 0,
@@ -177,7 +179,7 @@ export const gameReducer = (state: GameState, action: GameAction): GameState => 
         timeline: insertCard(team.timeline, index, {
           track: null,
           year: action.year,
-          label: 'Bonus card',
+          kind: 'bonus',
         }),
       };
 
@@ -193,6 +195,42 @@ export const gameReducer = (state: GameState, action: GameAction): GameState => 
       }
 
       return { ...state, teams, placementIndex, challenge };
+    }
+
+    case 'skipSong': {
+      // The song is unusable — a new one gets drawn for the same round.
+      // A song-bet claim referred to the discarded song, so it's cleared
+      // (no coins had moved); a challenge bets on the placement, not the
+      // song, so it (and its staked coin) stays.
+      if (state.phase !== 'placing') return state;
+
+      return { ...state, songBet: null };
+    }
+
+    case 'skipTurn': {
+      // Escape hatch when something goes wrong mid-round: nobody gains or
+      // loses anything, the turn simply passes.
+      if (state.phase !== 'placing') return state;
+
+      const teams: [TeamState, TeamState] = [...state.teams];
+
+      if (state.challenge) {
+        const { challenger } = state.challenge;
+        teams[challenger] = { ...teams[challenger], coins: teams[challenger].coins + 1 };
+      }
+
+      const nextTeam = otherTeam(state.activeTeam);
+
+      return {
+        ...state,
+        teams,
+        activeTeam: nextTeam,
+        placementIndex: teams[nextTeam].timeline.length,
+        songBet: null,
+        songBetResolved: false,
+        challenge: null,
+        lastReveal: null,
+      };
     }
 
     case 'reveal': {
@@ -279,7 +317,7 @@ export const gameReducer = (state: GameState, action: GameAction): GameState => 
     case 'nextRound': {
       if (state.phase !== 'revealed' || !state.songBetResolved) return state;
 
-      const winner = state.teams.findIndex((team) => songCount(team) >= WINNING_CARDS);
+      const winner = state.teams.findIndex((team) => scoreCount(team) >= WINNING_CARDS);
 
       if (winner !== -1) {
         return { ...state, phase: 'gameover', winner: winner as TeamId };

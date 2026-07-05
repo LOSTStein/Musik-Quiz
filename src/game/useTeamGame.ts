@@ -20,6 +20,8 @@ export const useTeamGame = () => {
     betSong: (team: TeamId) => dispatch({ type: 'betSong', team }),
     challenge: () => dispatch({ type: 'challenge' }),
     buyCard: (team: TeamId) => dispatch({ type: 'buyCard', team, year: randomTimelineYear() }),
+    skipSong: () => dispatch({ type: 'skipSong' }),
+    skipTurn: () => dispatch({ type: 'skipTurn' }),
     reveal: (track: Track) => dispatch({ type: 'reveal', track }),
     resolveSongBet: (correct: boolean) => dispatch({ type: 'resolveSongBet', correct }),
     nextRound: () => dispatch({ type: 'nextRound' }),

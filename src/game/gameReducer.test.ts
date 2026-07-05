@@ -7,7 +7,7 @@ import {
   fits,
   gameReducer,
   initGame,
-  songCount,
+  scoreCount,
 } from './gameReducer';
 import { Track } from '../types/spotify';
 
@@ -41,8 +41,8 @@ describe('initGame', () => {
   it('starts with two coins each and one random anchor card per team', () => {
     const state = initGame([1975, 1988]);
     expect(state.teams[0].coins).toBe(STARTING_COINS);
-    expect(state.teams[0].timeline).toEqual([{ track: null, year: 1975, label: 'Start card' }]);
-    expect(state.teams[1].timeline).toEqual([{ track: null, year: 1988, label: 'Start card' }]);
+    expect(state.teams[0].timeline).toEqual([{ track: null, year: 1975, kind: 'anchor' }]);
+    expect(state.teams[1].timeline).toEqual([{ track: null, year: 1988, kind: 'anchor' }]);
     expect(state.activeTeam).toBe(0);
     expect(state.phase).toBe('placing');
     expect(state.placementIndex).toBe(1); // slot above the anchor
@@ -91,7 +91,7 @@ describe('placing and reveal', () => {
     expect(state.phase).toBe('revealed');
     expect(state.lastReveal?.activeCorrect).toBe(true);
     expect(state.teams[0].timeline.map((c) => c.year)).toEqual([1950, 1994]);
-    expect(songCount(state.teams[0])).toBe(1); // anchor doesn't count
+    expect(scoreCount(state.teams[0])).toBe(1); // anchor doesn't count
   });
 
   it('wrong placement against the anchor discards the card', () => {
@@ -223,12 +223,22 @@ describe('buyCard', () => {
     return { ...state, teams: [{ ...state.teams[0], coins: BUY_CARD_COST }, state.teams[1]] };
   };
 
-  it('inserts a sorted bonus year card for 3 coins', () => {
+  it('inserts a sorted bonus year card for 3 coins that counts toward the win', () => {
     const state = run(richGame(), { type: 'buyCard', team: 0, year: 1990 });
     expect(state.teams[0].coins).toBe(0);
     expect(state.teams[0].timeline.map((c) => c.year)).toEqual([1950, 1990]);
-    expect(state.teams[0].timeline[1].label).toBe('Bonus card');
-    expect(songCount(state.teams[0])).toBe(0); // doesn't count toward the win
+    expect(state.teams[0].timeline[1].kind).toBe('bonus');
+    expect(scoreCount(state.teams[0])).toBe(1); // bonus cards score
+  });
+
+  it('a bought tenth card wins the game at the next round change', () => {
+    let state = withCards(richGame(), 0, WINNING_CARDS - 1); // 9 songs
+    state = run(state, { type: 'buyCard', team: 0, year: 1990 });
+    expect(scoreCount(state.teams[0])).toBe(WINNING_CARDS);
+
+    state = run(state, { type: 'reveal', track: track('1800') }, { type: 'nextRound' });
+    expect(state.phase).toBe('gameover');
+    expect(state.winner).toBe(0);
   });
 
   it('requires 3 coins and the placing phase', () => {
@@ -245,6 +255,38 @@ describe('buyCard', () => {
     const state = run(richGame(1980), { type: 'buyCard', team: 0, year: 1960 });
     expect(state.teams[0].timeline.map((c) => c.year)).toEqual([1960, 1980]);
     expect(state.placementIndex).toBe(2);
+  });
+});
+
+describe('skipping', () => {
+  it('skipSong clears the bet claim but keeps the challenge and all coins', () => {
+    let state = run(game(), { type: 'betSong', team: 0 }, { type: 'challenge' });
+    state = run(state, { type: 'skipSong' });
+
+    expect(state.phase).toBe('placing');
+    expect(state.songBet).toBeNull();
+    expect(state.challenge?.challenger).toBe(1); // stays staked
+    expect(state.teams[0].coins).toBe(STARTING_COINS);
+    expect(state.teams[1].coins).toBe(STARTING_COINS - 1);
+  });
+
+  it('skipTurn passes the turn and refunds a pending challenge coin', () => {
+    let state = run(game(), { type: 'betSong', team: 0 }, { type: 'challenge' });
+    state = run(state, { type: 'skipTurn' });
+
+    expect(state.activeTeam).toBe(1);
+    expect(state.phase).toBe('placing');
+    expect(state.placementIndex).toBe(1); // above team 2's anchor
+    expect(state.songBet).toBeNull();
+    expect(state.challenge).toBeNull();
+    expect(state.teams[1].coins).toBe(STARTING_COINS); // refunded
+    expect(state.teams[0].timeline).toHaveLength(1); // nobody gained a card
+  });
+
+  it('both skips are no-ops outside the placing phase', () => {
+    const revealed = run(game(), { type: 'reveal', track: track('1994') });
+    expect(gameReducer(revealed, { type: 'skipSong' })).toBe(revealed);
+    expect(gameReducer(revealed, { type: 'skipTurn' })).toBe(revealed);
   });
 });
 
@@ -270,10 +312,13 @@ describe('rounds and winning', () => {
     // 9 songs + 1 anchor = timeline length 10, but only 9 songs → no win
     let state = withCards(game(), 0, WINNING_CARDS - 1);
     const teams = [...state.teams] as GameState['teams'];
-    teams[0] = { ...teams[0], timeline: [{ track: null, year: 1900 }, ...teams[0].timeline] };
+    teams[0] = {
+      ...teams[0],
+      timeline: [{ track: null, year: 1900, kind: 'anchor' as const }, ...teams[0].timeline],
+    };
     state = { ...state, teams };
     expect(state.teams[0].timeline).toHaveLength(WINNING_CARDS);
-    expect(songCount(state.teams[0])).toBe(WINNING_CARDS - 1);
+    expect(scoreCount(state.teams[0])).toBe(WINNING_CARDS - 1);
 
     // wrong placement (slot 0 = before the 1900 anchor) → no card gained
     state = run(state, { type: 'reveal', track: track('1990') }, { type: 'nextRound' });
@@ -287,7 +332,7 @@ describe('rounds and winning', () => {
     expect(fresh.phase).toBe('placing');
     expect(fresh.activeTeam).toBe(0);
     expect(fresh.teams[0].coins).toBe(STARTING_COINS);
-    expect(songCount(fresh.teams[0])).toBe(0);
+    expect(scoreCount(fresh.teams[0])).toBe(0);
     expect(fresh.teams[0].timeline).toHaveLength(1); // new anchor
   });
 });

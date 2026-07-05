@@ -1,6 +1,6 @@
 import React from 'react';
 import Button from '../Button';
-import { TeamState, songCount } from '../../game/gameReducer';
+import { TeamState, scoreCount } from '../../game/gameReducer';
 
 interface VictoryScreenProps {
   teams: [TeamState, TeamState];
@@ -35,8 +35,8 @@ const VictoryScreen: React.FC<VictoryScreenProps> = ({
             <p className={`font-bold ${winner === index ? 'text-[#18d860]' : 'text-white'}`}>
               {team.name}
             </p>
-            <p className="text-gray-300 text-2xl font-bold">{songCount(team)}</p>
-            <p className="text-gray-500 text-xs">songs · 🪙{team.coins}</p>
+            <p className="text-gray-300 text-2xl font-bold">{scoreCount(team)}</p>
+            <p className="text-gray-500 text-xs">cards · 🪙{team.coins}</p>
           </div>
         ))}
       </div>

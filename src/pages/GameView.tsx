@@ -14,7 +14,7 @@ import SongBetPrompt from '../components/game/SongBetPrompt';
 import TeamActions, { teamActionClass } from '../components/game/TeamActions';
 import Timeline from '../components/game/Timeline';
 import VictoryScreen from '../components/game/VictoryScreen';
-import { BUY_CARD_COST, TeamId, WINNING_CARDS, songCount } from '../game/gameReducer';
+import { BUY_CARD_COST, TeamId, WINNING_CARDS, scoreCount } from '../game/gameReducer';
 import { useTeamGame } from '../game/useTeamGame';
 import { useRandomTrack } from '../hooks/useRandomTrack';
 import { useSpotifyPlayer } from '../hooks/useSpotifyPlayer';
@@ -62,7 +62,7 @@ const GameView: React.FC<GameViewProps> = ({ sourceKind }) => {
 
   const handleNextTrack = async () => {
     if (gameMode) {
-      const someoneWon = gameState.teams.some((team) => songCount(team) >= WINNING_CARDS);
+      const someoneWon = gameState.teams.some((team) => scoreCount(team) >= WINNING_CARDS);
       game.nextRound();
       if (someoneWon) return; // VictoryScreen takes over — don't burn a track
     }
@@ -74,6 +74,21 @@ const GameView: React.FC<GameViewProps> = ({ sourceKind }) => {
 
   const handleNewGame = async () => {
     game.startGame();
+    setRevealed(false);
+    await stop();
+    await nextTrack();
+  };
+
+  // Escape hatches: new song for the same team / pass the turn entirely
+  const handleSkipSong = async () => {
+    game.skipSong();
+    setRevealed(false);
+    await stop();
+    await nextTrack();
+  };
+
+  const handleSkipTurn = async () => {
+    game.skipTurn();
     setRevealed(false);
     await stop();
     await nextTrack();
@@ -124,7 +139,7 @@ const GameView: React.FC<GameViewProps> = ({ sourceKind }) => {
           className={`${teamActionClass} mb-4`}
           onClick={() => game.buyCard(teamId)}
           disabled={!game.canBuyCard(teamId)}
-          title={`Buy a random year card for ${BUY_CARD_COST} coins — an extra reference point (doesn't count toward the ten)`}
+          title={`Buy a random year card for ${BUY_CARD_COST} coins — it counts toward your ten cards`}
         >
           💳 Buy card ({BUY_CARD_COST}🪙)
         </button>
@@ -152,7 +167,7 @@ const GameView: React.FC<GameViewProps> = ({ sourceKind }) => {
 
   if (exhausted) {
     if (gameMode) {
-      const [songsA, songsB] = [songCount(gameState.teams[0]), songCount(gameState.teams[1])];
+      const [songsA, songsB] = [scoreCount(gameState.teams[0]), scoreCount(gameState.teams[1])];
       const winner = songsA === songsB ? null : songsA > songsB ? 0 : 1;
 
       return (
@@ -297,6 +312,25 @@ const GameView: React.FC<GameViewProps> = ({ sourceKind }) => {
             {/* Inside the center column so it sits right below the cover,
                 not below the tall timelines */}
             <TrackReveal track={track} revealed={revealed} />
+
+            {gameMode && gameState.phase === 'placing' && (
+              <div className="flex justify-center gap-6 mt-6">
+                <button
+                  className="text-gray-500 hover:text-gray-300 text-xs underline"
+                  onClick={handleSkipSong}
+                  title="Draw a different song for the same team"
+                >
+                  ⏭ Skip song
+                </button>
+                <button
+                  className="text-gray-500 hover:text-gray-300 text-xs underline"
+                  onClick={handleSkipTurn}
+                  title="Pass the turn to the other team (bets are returned)"
+                >
+                  ↷ Skip to next team
+                </button>
+              </div>
+            )}
           </div>
 
           {gameMode && (

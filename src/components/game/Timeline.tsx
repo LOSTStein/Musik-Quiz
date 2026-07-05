@@ -1,5 +1,5 @@
 import React from 'react';
-import { TeamState, WINNING_CARDS, songCount } from '../../game/gameReducer';
+import { TeamState, WINNING_CARDS, scoreCount } from '../../game/gameReducer';
 import { BlankCard, EmptySlot, RevealedCard } from './TimelineCardView';
 
 
@@ -21,10 +21,10 @@ interface TimelineProps {
 const Timeline: React.FC<TimelineProps> = ({ team, isActive, blankAt, onMove }) => {
   const rows: React.ReactNode[] = [];
 
-  // One faint placeholder per song still needed to win (bought year cards
-  // grow the column instead of using up placeholders)
+  // One faint placeholder per card still needed to win (songs and bonus
+  // cards both consume placeholders; only the anchor sits outside the ten)
   const blankShown = blankAt !== undefined && onMove ? 1 : 0;
-  const placeholders = Math.max(0, WINNING_CARDS - songCount(team) - blankShown);
+  const placeholders = Math.max(0, WINNING_CARDS - scoreCount(team) - blankShown);
   for (let i = 0; i < placeholders; i++) {
     rows.push(<EmptySlot key={`empty-${i}`} />);
   }
@@ -58,7 +58,7 @@ const Timeline: React.FC<TimelineProps> = ({ team, isActive, blankAt, onMove }) 
           {team.name}
         </span>
         <span className="text-gray-300 text-xs">
-          🪙{team.coins} · {songCount(team)}/{WINNING_CARDS}
+          🪙{team.coins} · {scoreCount(team)}/{WINNING_CARDS}
         </span>
       </div>
 

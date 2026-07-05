@@ -34,7 +34,7 @@ const COIN_RULES = [
     title: 'Buy a year card',
     text:
       'Spend three coins to add a random year to your timeline as an extra reference point. ' +
-      "It doesn't count toward your ten songs.",
+      'It counts toward your ten cards.',
   },
 ];
 
