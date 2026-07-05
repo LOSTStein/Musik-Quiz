@@ -52,8 +52,14 @@ export const otherTeam = (team: TeamId): TeamId => (team === 0 ? 1 : 0);
 export const songCount = (team: TeamState): number =>
   team.timeline.filter((card) => card.track !== null).length;
 
-// Middle-ish range so the first placement is a real decision in both directions
-const randomAnchorYear = (): number => 1960 + Math.floor(Math.random() * 46); // 1960–2005
+// 1970 through the current year — the range most deck songs come from, so the
+// anchor lands amid the action and the first placements are real decisions
+const ANCHOR_MIN_YEAR = 1970;
+
+const randomAnchorYear = (): number => {
+  const currentYear = new Date().getFullYear();
+  return ANCHOR_MIN_YEAR + Math.floor(Math.random() * (currentYear - ANCHOR_MIN_YEAR + 1));
+};
 
 export const initGame = (
   anchors: [number, number] = [randomAnchorYear(), randomAnchorYear()]

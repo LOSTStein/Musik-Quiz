@@ -47,13 +47,13 @@ describe('initGame', () => {
     expect(state.placementIndex).toBe(1); // slot above the anchor
   });
 
-  it('draws anchors from 1960–2005 when not provided', () => {
+  it('draws anchors from 1970 through the current year when not provided', () => {
     const state = initGame();
     for (const team of state.teams) {
       expect(team.timeline).toHaveLength(1);
       expect(team.timeline[0].track).toBeNull();
-      expect(team.timeline[0].year).toBeGreaterThanOrEqual(1960);
-      expect(team.timeline[0].year).toBeLessThanOrEqual(2005);
+      expect(team.timeline[0].year).toBeGreaterThanOrEqual(1970);
+      expect(team.timeline[0].year).toBeLessThanOrEqual(new Date().getFullYear());
     }
   });
 });
