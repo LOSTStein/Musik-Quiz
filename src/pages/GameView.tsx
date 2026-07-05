@@ -115,7 +115,11 @@ const GameView: React.FC<GameViewProps> = ({ sourceKind }) => {
           : undefined;
 
     return (
-      <div className="w-32 sm:w-44 lg:w-56 xl:w-64 shrink-0">
+      <div
+        className={`flex-1 min-w-0 max-w-[15rem] md:flex-none md:w-44 lg:w-56 xl:w-64 ${
+          teamId === 0 ? 'md:order-1' : 'md:order-3'
+        }`}
+      >
         <button
           className={`${teamActionClass} mb-4`}
           onClick={() => game.buyCard(teamId)}
@@ -205,17 +209,23 @@ const GameView: React.FC<GameViewProps> = ({ sourceKind }) => {
           </div>
         )}
 
-        <div className={gameMode ? 'flex justify-between items-start gap-3 sm:gap-6 w-full' : ''}>
-          {gameMode && teamColumn(0)}
-
-          <div className={gameMode ? 'flex-1 min-w-0' : ''}>
+        {/* Below md the board stacks: cover + controls on top, both timelines
+            side by side beneath (md:contents dissolves the mobile wrapper) */}
+        <div
+          className={
+            gameMode ? 'flex flex-col md:flex-row md:justify-between md:items-start gap-4 md:gap-6 w-full' : ''
+          }
+        >
+          <div className={gameMode ? 'order-1 md:order-2 w-full md:w-auto md:flex-1 md:min-w-0' : ''}>
             {/* key: a new track remounts the card so it never animates backwards */}
             <HiddenCover
               key={track.id}
               revealed={revealed}
               coverUrl={track.album.images[0]?.url}
               onReveal={handleReveal}
-              sizeClassName={gameMode ? 'w-40 h-40 sm:w-56 sm:h-56 lg:w-72 lg:h-72' : 'w-80 h-80'}
+              sizeClassName={
+                gameMode ? 'w-40 h-40 sm:w-56 sm:h-56 lg:w-72 lg:h-72' : 'w-64 h-64 sm:w-80 sm:h-80'
+              }
             />
 
             <div className="flex justify-center items-center space-x-6 mt-6">
@@ -289,7 +299,12 @@ const GameView: React.FC<GameViewProps> = ({ sourceKind }) => {
             <TrackReveal track={track} revealed={revealed} />
           </div>
 
-          {gameMode && teamColumn(1)}
+          {gameMode && (
+            <div className="order-2 flex justify-center items-start gap-3 w-full md:contents">
+              {teamColumn(0)}
+              {teamColumn(1)}
+            </div>
+          )}
         </div>
       </main>
 
