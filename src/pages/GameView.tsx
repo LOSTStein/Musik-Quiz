@@ -115,7 +115,7 @@ const GameView: React.FC<GameViewProps> = ({ sourceKind }) => {
           : undefined;
 
     return (
-      <div className="w-28 sm:w-36 lg:w-44 shrink-0">
+      <div className="w-32 sm:w-44 lg:w-56 xl:w-64 shrink-0">
         <Timeline
           team={gameState.teams[teamId]}
           isActive={gameState.activeTeam === teamId}
@@ -197,7 +197,7 @@ const GameView: React.FC<GameViewProps> = ({ sourceKind }) => {
           </div>
         )}
 
-        <div className={gameMode ? 'flex justify-center items-start gap-2 sm:gap-4 max-w-6xl mx-auto' : ''}>
+        <div className={gameMode ? 'flex justify-between items-start gap-3 sm:gap-6 w-full' : ''}>
           {gameMode && teamColumn(0)}
 
           <div className={gameMode ? 'flex-1 min-w-0' : ''}>
@@ -275,12 +275,14 @@ const GameView: React.FC<GameViewProps> = ({ sourceKind }) => {
                 )}
               </>
             )}
+
+            {/* Inside the center column so it sits right below the cover,
+                not below the tall timelines */}
+            <TrackReveal track={track} revealed={revealed} />
           </div>
 
           {gameMode && teamColumn(1)}
         </div>
-
-        <TrackReveal track={track} revealed={revealed} />
       </main>
 
       {gameMode && gameState.phase === 'gameover' && (

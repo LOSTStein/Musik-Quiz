@@ -11,7 +11,7 @@ interface TeamActionsProps {
 }
 
 const actionClass =
-  'w-full text-xs font-medium py-1.5 px-2 rounded-full transition disabled:opacity-40 ' +
+  'w-full text-sm font-semibold py-2.5 px-3 rounded-full transition disabled:opacity-40 ' +
   'bg-[#242424] text-white hover:bg-[#333] disabled:hover:bg-[#242424]';
 
 const TeamActions: React.FC<TeamActionsProps> = ({
@@ -23,7 +23,7 @@ const TeamActions: React.FC<TeamActionsProps> = ({
   hasChallenged,
 }) => (
   <div className="flex flex-col gap-1.5 mt-1.5">
-    <button className={actionClass} onClick={onBetSong} disabled={!canBetSong} title="Bet a coin that you know title and artist — say it out loud!">
+    <button className={actionClass} onClick={onBetSong} disabled={!canBetSong} title="Bet a coin that you know title and artist — only on your turn, say it out loud!">
       {hasBet ? '🪙 Bet placed!' : '🪙 Bet song'}
     </button>
     {onChallenge && (

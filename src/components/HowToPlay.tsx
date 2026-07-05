@@ -18,7 +18,7 @@ const COIN_RULES = [
     icon: '🪙',
     title: 'Bet on the song',
     text:
-      'If you know the artist and the name of the song being played, you can bet one coin. ' +
+      "If it's your turn and you know the artist and the name of the song being played, you can bet one coin. " +
       "If you're right, you get another one. If you're wrong, you lose the coin.",
   },
   {

@@ -116,6 +116,8 @@ export const gameReducer = (state: GameState, action: GameAction): GameState => 
 
     case 'betSong': {
       if (state.phase !== 'placing' || state.songBet !== null) return state;
+      // Only the team whose turn it is may bet on the song
+      if (action.team !== state.activeTeam) return state;
       if (state.teams[action.team].coins < 1) return state;
 
       return { ...state, songBet: action.team };

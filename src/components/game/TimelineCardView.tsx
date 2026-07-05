@@ -5,7 +5,9 @@ import { TimelineCard } from '../../game/gameReducer';
 export const SLOT_CLASS = 'h-12';
 
 export const RevealedCard: React.FC<{ card: TimelineCard }> = ({ card }) => (
-  <div className={`${SLOT_CLASS} bg-[#242424] rounded px-1.5 flex flex-col justify-center overflow-hidden`}>
+  <div
+    className={`${SLOT_CLASS} bg-[#242424] rounded-full px-4 flex flex-col justify-center overflow-hidden text-center`}
+  >
     <span className="text-[#18d860] font-bold text-sm leading-tight">{card.year}</span>
     {card.track ? (
       <p className="text-gray-300 text-xs leading-tight truncate">
@@ -19,7 +21,7 @@ export const RevealedCard: React.FC<{ card: TimelineCard }> = ({ card }) => (
 
 /** Faint slot for a card yet to be won. */
 export const EmptySlot: React.FC = () => (
-  <div className={`${SLOT_CLASS} rounded border border-dashed border-[#2f2f2f]`}></div>
+  <div className={`${SLOT_CLASS} rounded-full border border-dashed border-[#2f2f2f]`}></div>
 );
 
 interface BlankCardProps {
@@ -31,7 +33,7 @@ interface BlankCardProps {
 
 export const BlankCard: React.FC<BlankCardProps> = ({ canUp, canDown, onMove }) => (
   <div
-    className={`${SLOT_CLASS} border-2 border-dashed border-[#18d860] bg-[#18d860]/10 rounded px-1.5 flex items-center justify-between`}
+    className={`${SLOT_CLASS} border-2 border-dashed border-[#18d860] bg-[#18d860]/10 rounded-full px-3 flex items-center justify-between`}
   >
     <button
       onClick={() => onMove(1)}

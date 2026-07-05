@@ -17,7 +17,10 @@ export const useTeamGame = () => {
     nextRound: () => dispatch({ type: 'nextRound' }),
 
     canBetSong: (team: TeamId) =>
-      state.phase === 'placing' && state.songBet === null && state.teams[team].coins >= 1,
+      state.phase === 'placing' &&
+      state.activeTeam === team &&
+      state.songBet === null &&
+      state.teams[team].coins >= 1,
     canChallenge:
       state.phase === 'placing' &&
       state.challenge === null &&

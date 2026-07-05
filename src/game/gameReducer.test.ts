@@ -123,7 +123,7 @@ describe('placing and reveal', () => {
   });
 
   it('a track without a release year voids the round and refunds the challenge', () => {
-    let state = run(game(), { type: 'betSong', team: 1 }, { type: 'challenge' });
+    let state = run(game(), { type: 'betSong', team: 0 }, { type: 'challenge' });
     expect(state.teams[1].coins).toBe(STARTING_COINS - 1);
 
     state = run(state, { type: 'reveal', track: track('') });
@@ -138,23 +138,27 @@ describe('placing and reveal', () => {
 
 describe('song bet', () => {
   it('correct resolution pays +1, incorrect costs -1', () => {
-    const bet = run(game(), { type: 'betSong', team: 1 }, { type: 'reveal', track: track('1994') });
+    const bet = run(game(), { type: 'betSong', team: 0 }, { type: 'reveal', track: track('1994') });
     expect(bet.songBetResolved).toBe(false);
 
     const won = run(bet, { type: 'resolveSongBet', correct: true });
-    expect(won.teams[1].coins).toBe(STARTING_COINS + 1);
+    expect(won.teams[0].coins).toBe(STARTING_COINS + 1);
 
     const lost = run(bet, { type: 'resolveSongBet', correct: false });
-    expect(lost.teams[1].coins).toBe(STARTING_COINS - 1);
+    expect(lost.teams[0].coins).toBe(STARTING_COINS - 1);
+  });
+
+  it('only the active team may bet on the song', () => {
+    const state = game(); // team 0 is active
+    expect(gameReducer(state, { type: 'betSong', team: 1 })).toBe(state);
   });
 
   it('requires a coin, and only one bet per round', () => {
-    let state = game();
-    state = { ...state, teams: [state.teams[0], { ...state.teams[1], coins: 0 }] };
+    let broke = game();
+    broke = { ...broke, teams: [{ ...broke.teams[0], coins: 0 }, broke.teams[1]] };
+    expect(gameReducer(broke, { type: 'betSong', team: 0 })).toBe(broke); // broke team
 
-    expect(gameReducer(state, { type: 'betSong', team: 1 })).toBe(state); // broke team
-
-    const first = run(state, { type: 'betSong', team: 0 });
+    const first = run(game(), { type: 'betSong', team: 0 });
     expect(run(first, { type: 'betSong', team: 0 }).songBet).toBe(0); // slot taken
   });
 
