@@ -22,7 +22,7 @@ const TeamActions: React.FC<TeamActionsProps> = ({
   onChallenge,
   hasChallenged,
 }) => (
-  <div className="flex flex-col gap-1.5 mt-1.5">
+  <div className="flex flex-col gap-1.5 mt-4">
     <button className={actionClass} onClick={onBetSong} disabled={!canBetSong} title="Bet a coin that you know title and artist — only on your turn, say it out loud!">
       {hasBet ? '🪙 Bet placed!' : '🪙 Bet song'}
     </button>
