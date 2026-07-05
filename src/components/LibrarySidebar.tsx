@@ -39,7 +39,7 @@ const LibrarySidebar: React.FC<LibrarySidebarProps> = ({ categories, loading }) 
   const chipVisible = (key: LibraryFilter) => key === 'all' || categories[key].length > 0;
 
   return (
-    <aside className="bg-black w-full h-full px-3 py-4 flex flex-col gap-3">
+    <aside className="bg-black w-full h-full px-3 py-4 flex flex-col gap-3 text-left">
       <h2 className="text-white font-bold text-lg px-2">Your Library</h2>
 
       <div className="flex flex-wrap gap-2 px-2">

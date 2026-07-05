@@ -106,7 +106,7 @@ const Home: React.FC = () => {
           <LibrarySidebar categories={categories} loading={loading} />
         </div>
 
-        <main className="flex-1 min-w-0 p-4 md:p-8">
+        <main className="flex-1 min-w-0 p-4 md:p-8 text-center">
           {isSearchMode ? (
             searchResults
           ) : (
