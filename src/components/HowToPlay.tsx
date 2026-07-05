@@ -47,14 +47,15 @@ const HowToPlay: React.FC = () => (
       app tracks timelines and coins for two teams — no physical cards needed.
     </p>
 
-    {/* One round, step by step */}
-    <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
+    {/* One round, step by step — a vertical numbered list keeps every rule
+        aligned with its bullet at any screen width */}
+    <div className="space-y-4 mb-6">
       {STEPS.map(({ n, title, text }) => (
-        <div key={n} className="flex gap-3">
+        <div key={n} className="flex items-start gap-3">
           <div className="w-8 h-8 rounded-full bg-[#18d860] text-black font-bold flex items-center justify-center shrink-0">
             {n}
           </div>
-          <div>
+          <div className="min-w-0">
             <p className="text-white font-semibold">{title}</p>
             <p className="text-gray-400 text-sm">{text}</p>
           </div>
