@@ -14,7 +14,7 @@ import SongBetPrompt from '../components/game/SongBetPrompt';
 import TeamActions from '../components/game/TeamActions';
 import Timeline from '../components/game/Timeline';
 import VictoryScreen from '../components/game/VictoryScreen';
-import { TeamId, WINNING_CARDS } from '../game/gameReducer';
+import { TeamId, WINNING_CARDS, songCount } from '../game/gameReducer';
 import { useTeamGame } from '../game/useTeamGame';
 import { useRandomTrack } from '../hooks/useRandomTrack';
 import { useSpotifyPlayer } from '../hooks/useSpotifyPlayer';
@@ -62,7 +62,7 @@ const GameView: React.FC<GameViewProps> = ({ sourceKind }) => {
 
   const handleNextTrack = async () => {
     if (gameMode) {
-      const someoneWon = gameState.teams.some((team) => team.timeline.length >= WINNING_CARDS);
+      const someoneWon = gameState.teams.some((team) => songCount(team) >= WINNING_CARDS);
       game.nextRound();
       if (someoneWon) return; // VictoryScreen takes over — don't burn a track
     }
@@ -140,13 +140,8 @@ const GameView: React.FC<GameViewProps> = ({ sourceKind }) => {
 
   if (exhausted) {
     if (gameMode) {
-      const [teamA, teamB] = gameState.teams;
-      const winner =
-        teamA.timeline.length === teamB.timeline.length
-          ? null
-          : teamA.timeline.length > teamB.timeline.length
-            ? 0
-            : 1;
+      const [songsA, songsB] = [songCount(gameState.teams[0]), songCount(gameState.teams[1])];
+      const winner = songsA === songsB ? null : songsA > songsB ? 0 : 1;
 
       return (
         <VictoryScreen

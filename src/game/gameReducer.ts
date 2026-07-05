@@ -7,7 +7,8 @@ export const WINNING_CARDS = 10;
 export const STARTING_COINS = 2;
 
 export interface TimelineCard {
-  track: Track;
+  /** null = the random start-year anchor card (doesn't count as a song). */
+  track: Track | null;
   year: number;
 }
 
@@ -47,14 +48,23 @@ export type GameAction =
 
 export const otherTeam = (team: TeamId): TeamId => (team === 0 ? 1 : 0);
 
-export const initGame = (): GameState => ({
+/** Only song cards count toward the win — the start-year anchor doesn't. */
+export const songCount = (team: TeamState): number =>
+  team.timeline.filter((card) => card.track !== null).length;
+
+// Middle-ish range so the first placement is a real decision in both directions
+const randomAnchorYear = (): number => 1960 + Math.floor(Math.random() * 46); // 1960–2005
+
+export const initGame = (
+  anchors: [number, number] = [randomAnchorYear(), randomAnchorYear()]
+): GameState => ({
   teams: [
-    { name: 'Team 1', coins: STARTING_COINS, timeline: [] },
-    { name: 'Team 2', coins: STARTING_COINS, timeline: [] },
+    { name: 'Team 1', coins: STARTING_COINS, timeline: [{ track: null, year: anchors[0] }] },
+    { name: 'Team 2', coins: STARTING_COINS, timeline: [{ track: null, year: anchors[1] }] },
   ],
   activeTeam: 0,
   phase: 'placing',
-  placementIndex: 0,
+  placementIndex: 1,
   songBet: null,
   songBetResolved: false,
   challenge: null,
@@ -211,7 +221,7 @@ export const gameReducer = (state: GameState, action: GameAction): GameState => 
     case 'nextRound': {
       if (state.phase !== 'revealed' || !state.songBetResolved) return state;
 
-      const winner = state.teams.findIndex((team) => team.timeline.length >= WINNING_CARDS);
+      const winner = state.teams.findIndex((team) => songCount(team) >= WINNING_CARDS);
 
       if (winner !== -1) {
         return { ...state, phase: 'gameover', winner: winner as TeamId };

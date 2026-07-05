@@ -1,6 +1,9 @@
 import React from 'react';
-import { TeamState } from '../../game/gameReducer';
-import { BlankCard, RevealedCard } from './TimelineCardView';
+import { TeamState, WINNING_CARDS, songCount } from '../../game/gameReducer';
+import { BlankCard, EmptySlot, RevealedCard } from './TimelineCardView';
+
+// Anchor card + the ten songs needed to win
+const TOTAL_SLOTS = WINNING_CARDS + 1;
 
 interface TimelineProps {
   team: TeamState;
@@ -12,12 +15,18 @@ interface TimelineProps {
 }
 
 /**
- * One team's column. The timeline is stored ascending by year; rendered
- * newest-first ("Today" on top, "1900" at the bottom).
+ * One team's column, always rendered at its full final size: 11 fixed slots
+ * (anchor + 10 songs). Cards are stored ascending by year and rendered
+ * newest-first ("Today" on top, "1900" at the bottom); slots not yet won
+ * show as faint placeholders above the cards.
  */
 const Timeline: React.FC<TimelineProps> = ({ team, isActive, blankAt, onMove }) => {
-  // Build the display list top-down: walk slots from timeline.length down to 0
   const rows: React.ReactNode[] = [];
+
+  const usedRows = team.timeline.length + (blankAt !== undefined && onMove ? 1 : 0);
+  for (let i = usedRows; i < TOTAL_SLOTS; i++) {
+    rows.push(<EmptySlot key={`empty-${i}`} />);
+  }
 
   for (let slot = team.timeline.length; slot >= 0; slot--) {
     if (blankAt === slot && onMove) {
@@ -33,7 +42,7 @@ const Timeline: React.FC<TimelineProps> = ({ team, isActive, blankAt, onMove }) 
 
     if (slot > 0) {
       const card = team.timeline[slot - 1];
-      rows.push(<RevealedCard key={card.track.id + card.year} card={card} />);
+      rows.push(<RevealedCard key={`${card.track?.id ?? 'anchor'}-${card.year}`} card={card} />);
     }
   }
 
@@ -48,13 +57,13 @@ const Timeline: React.FC<TimelineProps> = ({ team, isActive, blankAt, onMove }) 
           {team.name}
         </span>
         <span className="text-gray-300 text-xs">
-          🪙{team.coins} · {team.timeline.length}/10
+          🪙{team.coins} · {songCount(team)}/{WINNING_CARDS}
         </span>
       </div>
 
       <p className="text-gray-500 text-[10px] uppercase tracking-wider text-center">Today</p>
-      <div className="flex flex-col gap-1.5 min-h-[6rem]">{rows}</div>
-      <p className="text-gray-500 text-[10px] uppercase tracking-wider text-center mt-auto">1900</p>
+      <div className="flex flex-col gap-1.5">{rows}</div>
+      <p className="text-gray-500 text-[10px] uppercase tracking-wider text-center">1900</p>
     </div>
   );
 };

@@ -6,6 +6,7 @@ import {
   fits,
   gameReducer,
   initGame,
+  songCount,
 } from './gameReducer';
 import { Track } from '../types/spotify';
 
@@ -21,34 +22,39 @@ const track = (releaseDate: string, id = 'x'): Track => ({
 const run = (state: GameState, ...actions: GameAction[]): GameState =>
   actions.reduce(gameReducer, state);
 
-/** Puts n cards (years 1950, 1951, …) on a team's timeline. */
-const withCards = (state: GameState, team: 0 | 1, n: number): GameState => ({
-  ...state,
-  teams: [
-    team === 0
-      ? {
-          ...state.teams[0],
-          timeline: Array.from({ length: n }, (_, i) => ({ track: track(`${1950 + i}`), year: 1950 + i })),
-        }
-      : state.teams[0],
-    team === 1
-      ? {
-          ...state.teams[1],
-          timeline: Array.from({ length: n }, (_, i) => ({ track: track(`${1950 + i}`), year: 1950 + i })),
-        }
-      : state.teams[1],
-  ] as GameState['teams'],
-});
+/** Fresh game with deterministic anchor years. */
+const game = (anchorA = 1950, anchorB = 1950): GameState => initGame([anchorA, anchorB]);
+
+/** Replaces a team's timeline with n song cards (years 1950, 1951, …). */
+const withCards = (state: GameState, team: 0 | 1, n: number): GameState => {
+  const timeline = Array.from({ length: n }, (_, i) => ({
+    track: track(`${1950 + i}`),
+    year: 1950 + i,
+  }));
+  const teams = [...state.teams] as GameState['teams'];
+  teams[team] = { ...teams[team], timeline };
+  return { ...state, teams, placementIndex: team === state.activeTeam ? 0 : state.placementIndex };
+};
 
 describe('initGame', () => {
-  it('starts with two teams, two coins, empty timelines, team 1 active', () => {
-    const state = initGame();
-    expect(state.teams).toHaveLength(2);
+  it('starts with two coins each and one random anchor card per team', () => {
+    const state = initGame([1975, 1988]);
     expect(state.teams[0].coins).toBe(STARTING_COINS);
-    expect(state.teams[1].coins).toBe(STARTING_COINS);
-    expect(state.teams[0].timeline).toHaveLength(0);
+    expect(state.teams[0].timeline).toEqual([{ track: null, year: 1975 }]);
+    expect(state.teams[1].timeline).toEqual([{ track: null, year: 1988 }]);
     expect(state.activeTeam).toBe(0);
     expect(state.phase).toBe('placing');
+    expect(state.placementIndex).toBe(1); // slot above the anchor
+  });
+
+  it('draws anchors from 1960–2005 when not provided', () => {
+    const state = initGame();
+    for (const team of state.teams) {
+      expect(team.timeline).toHaveLength(1);
+      expect(team.timeline[0].track).toBeNull();
+      expect(team.timeline[0].year).toBeGreaterThanOrEqual(1960);
+      expect(team.timeline[0].year).toBeLessThanOrEqual(2005);
+    }
   });
 });
 
@@ -78,27 +84,24 @@ describe('fits', () => {
 });
 
 describe('placing and reveal', () => {
-  it('first card on an empty timeline is always correct', () => {
-    const state = run(initGame(), { type: 'reveal', track: track('1994') });
+  it('correct placement against the anchor adds the card', () => {
+    // anchor 1950, default slot above it → 1994 fits
+    const state = run(game(), { type: 'reveal', track: track('1994') });
     expect(state.phase).toBe('revealed');
     expect(state.lastReveal?.activeCorrect).toBe(true);
-    expect(state.teams[0].timeline).toEqual([{ track: track('1994'), year: 1994 }]);
+    expect(state.teams[0].timeline.map((c) => c.year)).toEqual([1950, 1994]);
+    expect(songCount(state.teams[0])).toBe(1); // anchor doesn't count
   });
 
-  it('wrong placement discards the card', () => {
-    let state = withCards(initGame(), 0, 2); // years 1950, 1951
-    state = run(state, { type: 'reveal', track: track('1940') }); // placementIndex 0? default is 0 → before 1950 → 1940 fits!
-    // placementIndex 0 with year 1940 fits (before 1950); use a year that doesn't fit instead
-    expect(state.lastReveal?.activeCorrect).toBe(true);
-
-    let wrong = withCards(initGame(), 0, 2);
-    wrong = run(wrong, { type: 'reveal', track: track('1990') }); // index 0, before 1950 → wrong
-    expect(wrong.lastReveal?.activeCorrect).toBe(false);
-    expect(wrong.teams[0].timeline).toHaveLength(2);
+  it('wrong placement against the anchor discards the card', () => {
+    // anchor 2000, slot above it → 1994 does not fit
+    const state = run(game(2000), { type: 'reveal', track: track('1994') });
+    expect(state.lastReveal?.activeCorrect).toBe(false);
+    expect(state.teams[0].timeline).toHaveLength(1);
   });
 
   it('moveCard moves and clamps the placement slot', () => {
-    let state = withCards(initGame(), 0, 2);
+    let state = withCards(game(), 0, 2); // song years 1950, 1951; slot reset to 0
     state = run(
       state,
       { type: 'moveCard', team: 0, dir: 1 },
@@ -114,19 +117,19 @@ describe('placing and reveal', () => {
   });
 
   it('double reveal is a no-op', () => {
-    const once = run(initGame(), { type: 'reveal', track: track('1994') });
+    const once = run(game(), { type: 'reveal', track: track('1994') });
     const twice = run(once, { type: 'reveal', track: track('1994') });
     expect(twice).toBe(once);
   });
 
   it('a track without a release year voids the round and refunds the challenge', () => {
-    let state = run(initGame(), { type: 'betSong', team: 1 }, { type: 'challenge' });
+    let state = run(game(), { type: 'betSong', team: 1 }, { type: 'challenge' });
     expect(state.teams[1].coins).toBe(STARTING_COINS - 1);
 
     state = run(state, { type: 'reveal', track: track('') });
     expect(state.phase).toBe('revealed');
     expect(state.lastReveal?.year).toBeNull();
-    expect(state.teams[0].timeline).toHaveLength(0);
+    expect(state.teams[0].timeline).toHaveLength(1); // anchor only
     expect(state.teams[1].coins).toBe(STARTING_COINS); // refunded
     expect(state.songBet).toBeNull(); // cancelled
     expect(state.songBetResolved).toBe(true);
@@ -135,7 +138,7 @@ describe('placing and reveal', () => {
 
 describe('song bet', () => {
   it('correct resolution pays +1, incorrect costs -1', () => {
-    const bet = run(initGame(), { type: 'betSong', team: 1 }, { type: 'reveal', track: track('1994') });
+    const bet = run(game(), { type: 'betSong', team: 1 }, { type: 'reveal', track: track('1994') });
     expect(bet.songBetResolved).toBe(false);
 
     const won = run(bet, { type: 'resolveSongBet', correct: true });
@@ -146,7 +149,7 @@ describe('song bet', () => {
   });
 
   it('requires a coin, and only one bet per round', () => {
-    let state = initGame();
+    let state = game();
     state = { ...state, teams: [state.teams[0], { ...state.teams[1], coins: 0 }] };
 
     expect(gameReducer(state, { type: 'betSong', team: 1 })).toBe(state); // broke team
@@ -156,7 +159,7 @@ describe('song bet', () => {
   });
 
   it('blocks nextRound until resolved', () => {
-    const state = run(initGame(), { type: 'betSong', team: 0 }, { type: 'reveal', track: track('1994') });
+    const state = run(game(), { type: 'betSong', team: 0 }, { type: 'reveal', track: track('1994') });
     expect(gameReducer(state, { type: 'nextRound' })).toBe(state);
     const resolved = run(state, { type: 'resolveSongBet', correct: true }, { type: 'nextRound' });
     expect(resolved.phase).toBe('placing');
@@ -164,85 +167,91 @@ describe('song bet', () => {
 });
 
 describe('challenge', () => {
-  const setup = () => run(initGame(), { type: 'challenge' }); // team 2 challenges team 1
-
   it('costs a coin and only the opponent can challenge once', () => {
-    const state = setup();
+    const state = run(game(), { type: 'challenge' });
     expect(state.challenge?.challenger).toBe(1);
     expect(state.teams[1].coins).toBe(STARTING_COINS - 1);
     expect(run(state, { type: 'challenge' })).toEqual(state); // second challenge no-op
 
-    let broke = initGame();
+    let broke = game();
     broke = { ...broke, teams: [broke.teams[0], { ...broke.teams[1], coins: 0 }] };
     expect(gameReducer(broke, { type: 'challenge' })).toBe(broke);
   });
 
   it('active team correct → challenger coin stays lost, no card', () => {
-    const state = run(setup(), { type: 'reveal', track: track('1994') }); // empty timeline → active correct
+    const state = run(game(), { type: 'challenge' }, { type: 'reveal', track: track('1994') });
     expect(state.lastReveal?.activeCorrect).toBe(true);
     expect(state.lastReveal?.challengerWon).toBe(false);
     expect(state.teams[1].coins).toBe(STARTING_COINS - 1);
-    expect(state.teams[1].timeline).toHaveLength(0);
+    expect(state.teams[1].timeline).toHaveLength(1); // anchor only
   });
 
   it('active wrong + challenger correct → challenger wins the song and the coin back', () => {
-    let state = withCards(initGame(), 0, 2); // active team has 1950, 1951; placementIndex 0
-    state = run(state, { type: 'challenge' }, { type: 'reveal', track: track('1990') });
-    // active placed 1990 before 1950 → wrong; challenger's empty timeline → correct
+    // Active team: anchor 2000, slot above it → 1990 wrong.
+    // Challenger: anchor 1950, default slot above it → 1990 fits.
+    const state = run(game(2000, 1950), { type: 'challenge' }, { type: 'reveal', track: track('1990') });
     expect(state.lastReveal?.activeCorrect).toBe(false);
     expect(state.lastReveal?.challengerWon).toBe(true);
     expect(state.teams[1].coins).toBe(STARTING_COINS);
-    expect(state.teams[1].timeline.map((c) => c.year)).toEqual([1990]);
+    expect(state.teams[1].timeline.map((c) => c.year)).toEqual([1950, 1990]);
   });
 
   it('both wrong → coin refunded, no card', () => {
-    let state = withCards(initGame(), 0, 2);
-    state = withCards(state, 1, 2); // challenger also has 1950, 1951
-    state = run(
-      state,
+    // Active anchor 2000 (slot above → wrong for 1990); challenger anchor 1950,
+    // moved below the anchor → also wrong for 1990.
+    const state = run(
+      game(2000, 1950),
       { type: 'challenge' },
       { type: 'moveCard', team: 1, dir: -1 },
-      { type: 'moveCard', team: 1, dir: -1 } // challenger slot 0 → before 1950 → wrong for 1990
+      { type: 'reveal', track: track('1990') }
     );
-    state = run(state, { type: 'reveal', track: track('1990') });
     expect(state.lastReveal?.activeCorrect).toBe(false);
     expect(state.lastReveal?.challengerWon).toBe(false);
     expect(state.teams[1].coins).toBe(STARTING_COINS);
-    expect(state.teams[1].timeline).toHaveLength(2);
+    expect(state.teams[1].timeline).toHaveLength(1);
   });
 });
 
 describe('rounds and winning', () => {
   it('nextRound passes the turn and resets the slot to the top', () => {
-    let state = run(initGame(), { type: 'reveal', track: track('1994') }, { type: 'nextRound' });
+    const state = run(game(), { type: 'reveal', track: track('1994') }, { type: 'nextRound' });
     expect(state.activeTeam).toBe(1);
     expect(state.phase).toBe('placing');
-    expect(state.placementIndex).toBe(0); // team 2's empty timeline
+    expect(state.placementIndex).toBe(1); // above team 2's anchor
     expect(state.challenge).toBeNull();
     expect(state.lastReveal).toBeNull();
   });
 
-  it('reaching 10 cards wins the game on nextRound', () => {
-    let state = withCards(initGame(), 0, WINNING_CARDS - 1);
-    state = run(
-      state,
-      { type: 'moveCard', team: 0, dir: 1 },
-      { type: 'moveCard', team: 0, dir: 1 },
-      { type: 'moveCard', team: 0, dir: 1 },
-      { type: 'moveCard', team: 0, dir: 1 },
-      { type: 'moveCard', team: 0, dir: 1 },
-      { type: 'moveCard', team: 0, dir: 1 },
-      { type: 'moveCard', team: 0, dir: 1 },
-      { type: 'moveCard', team: 0, dir: 1 },
-      { type: 'moveCard', team: 0, dir: 1 } // slot 9 = the very top
-    );
-    state = run(state, { type: 'reveal', track: track('2020') }, { type: 'nextRound' });
+  it('ten song cards win the game on nextRound', () => {
+    let state = withCards(game(), 0, WINNING_CARDS - 1); // 9 songs, slot 0
+    state = run(state, { type: 'reveal', track: track('1940') }); // before 1950 → correct → 10th song
+    state = run(state, { type: 'nextRound' });
     expect(state.phase).toBe('gameover');
     expect(state.winner).toBe(0);
   });
 
-  it('startGame resets everything', () => {
-    const dirty = run(initGame(), { type: 'reveal', track: track('1994') });
-    expect(run(dirty, { type: 'startGame' })).toEqual(initGame());
+  it('the anchor card does not count toward the ten', () => {
+    // 9 songs + 1 anchor = timeline length 10, but only 9 songs → no win
+    let state = withCards(game(), 0, WINNING_CARDS - 1);
+    const teams = [...state.teams] as GameState['teams'];
+    teams[0] = { ...teams[0], timeline: [{ track: null, year: 1900 }, ...teams[0].timeline] };
+    state = { ...state, teams };
+    expect(state.teams[0].timeline).toHaveLength(WINNING_CARDS);
+    expect(songCount(state.teams[0])).toBe(WINNING_CARDS - 1);
+
+    // wrong placement (slot 0 = before the 1900 anchor) → no card gained
+    state = run(state, { type: 'reveal', track: track('1990') }, { type: 'nextRound' });
+    expect(state.phase).toBe('placing'); // no gameover
+    expect(state.winner).toBeNull();
+  });
+
+  it('startGame resets everything (with fresh anchors)', () => {
+    const dirty = run(game(), { type: 'reveal', track: track('1994') });
+    const fresh = run(dirty, { type: 'startGame' });
+    expect(fresh.phase).toBe('placing');
+    expect(fresh.activeTeam).toBe(0);
+    expect(fresh.teams[0].coins).toBe(STARTING_COINS);
+    expect(songCount(fresh.teams[0])).toBe(0);
+    expect(fresh.teams[0].timeline).toHaveLength(1); // new anchor
   });
 });
