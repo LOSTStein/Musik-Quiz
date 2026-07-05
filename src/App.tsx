@@ -1,4 +1,3 @@
-import './App.css';
 import { AuthProvider } from './context/AuthContext';
 import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router-dom';
 import Callback from './pages/Callback';
@@ -14,7 +13,7 @@ const App: React.FC = () => {
     <AuthProvider>
       {/* future flags: opt in to v7 behavior now and silence the upgrade warnings */}
       <Router future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
-        <div className="App">
+        <div>
           <Routes>
             <Route path="/login" element={<Login />} />
             <Route path="/privacy" element={<Privacy />} />
