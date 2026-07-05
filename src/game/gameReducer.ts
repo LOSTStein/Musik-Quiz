@@ -1,0 +1,237 @@
+import { Track } from '../types/spotify';
+import { getReleaseYear } from '../utils/date';
+
+// House rules (see HowToPlay): first team with 10 timeline cards wins,
+// everyone starts with 2 coins.
+export const WINNING_CARDS = 10;
+export const STARTING_COINS = 2;
+
+export interface TimelineCard {
+  track: Track;
+  year: number;
+}
+
+export interface TeamState {
+  name: string;
+  coins: number;
+  /** Sorted ascending by year (the UI renders it newest-first). */
+  timeline: TimelineCard[];
+}
+
+export type TeamId = 0 | 1;
+export type GamePhase = 'placing' | 'revealed' | 'gameover';
+
+export interface GameState {
+  teams: [TeamState, TeamState];
+  activeTeam: TeamId;
+  phase: GamePhase;
+  /** Active team's chosen slot for the blank card: 0..timeline.length. */
+  placementIndex: number;
+  /** Team that bet a coin on knowing title + artist this round. */
+  songBet: TeamId | null;
+  songBetResolved: boolean;
+  /** Opponent's year challenge: their own blank-card slot. */
+  challenge: { challenger: TeamId; index: number } | null;
+  lastReveal: { year: number | null; activeCorrect: boolean; challengerWon: boolean } | null;
+  winner: TeamId | null;
+}
+
+export type GameAction =
+  | { type: 'startGame' }
+  | { type: 'moveCard'; team: TeamId; dir: -1 | 1 }
+  | { type: 'betSong'; team: TeamId }
+  | { type: 'challenge' }
+  | { type: 'reveal'; track: Track }
+  | { type: 'resolveSongBet'; correct: boolean }
+  | { type: 'nextRound' };
+
+export const otherTeam = (team: TeamId): TeamId => (team === 0 ? 1 : 0);
+
+export const initGame = (): GameState => ({
+  teams: [
+    { name: 'Team 1', coins: STARTING_COINS, timeline: [] },
+    { name: 'Team 2', coins: STARTING_COINS, timeline: [] },
+  ],
+  activeTeam: 0,
+  phase: 'placing',
+  placementIndex: 0,
+  songBet: null,
+  songBetResolved: false,
+  challenge: null,
+  lastReveal: null,
+  winner: null,
+});
+
+/** A slot is valid when the year fits between both neighbors (ties allowed). */
+export const fits = (timeline: TimelineCard[], index: number, year: number): boolean =>
+  (index === 0 || timeline[index - 1].year <= year) &&
+  (index === timeline.length || year <= timeline[index].year);
+
+const insertCard = (timeline: TimelineCard[], index: number, card: TimelineCard): TimelineCard[] => [
+  ...timeline.slice(0, index),
+  card,
+  ...timeline.slice(index),
+];
+
+const clamp = (value: number, max: number): number => Math.min(Math.max(value, 0), max);
+
+const parseYear = (track: Track): number | null => {
+  const year = Number(getReleaseYear(track.album.release_date));
+  return Number.isFinite(year) ? year : null;
+};
+
+export const gameReducer = (state: GameState, action: GameAction): GameState => {
+  switch (action.type) {
+    case 'startGame':
+      return initGame();
+
+    case 'moveCard': {
+      if (state.phase !== 'placing') return state;
+
+      if (action.team === state.activeTeam) {
+        const max = state.teams[state.activeTeam].timeline.length;
+        return { ...state, placementIndex: clamp(state.placementIndex + action.dir, max) };
+      }
+
+      if (state.challenge && action.team === state.challenge.challenger) {
+        const max = state.teams[state.challenge.challenger].timeline.length;
+        return {
+          ...state,
+          challenge: { ...state.challenge, index: clamp(state.challenge.index + action.dir, max) },
+        };
+      }
+
+      return state;
+    }
+
+    case 'betSong': {
+      if (state.phase !== 'placing' || state.songBet !== null) return state;
+      if (state.teams[action.team].coins < 1) return state;
+
+      return { ...state, songBet: action.team };
+    }
+
+    case 'challenge': {
+      if (state.phase !== 'placing' || state.challenge !== null) return state;
+
+      const challenger = otherTeam(state.activeTeam);
+      if (state.teams[challenger].coins < 1) return state;
+
+      const teams: [TeamState, TeamState] = [...state.teams];
+      teams[challenger] = { ...teams[challenger], coins: teams[challenger].coins - 1 };
+
+      return {
+        ...state,
+        teams,
+        challenge: { challenger, index: teams[challenger].timeline.length },
+      };
+    }
+
+    case 'reveal': {
+      if (state.phase !== 'placing') return state;
+
+      const year = parseYear(action.track);
+
+      // Void round: no usable release year — refund the challenge coin,
+      // cancel the song bet, nothing else changes.
+      if (year === null) {
+        const teams: [TeamState, TeamState] = [...state.teams];
+
+        if (state.challenge) {
+          const { challenger } = state.challenge;
+          teams[challenger] = { ...teams[challenger], coins: teams[challenger].coins + 1 };
+        }
+
+        return {
+          ...state,
+          teams,
+          phase: 'revealed',
+          songBet: null,
+          songBetResolved: true,
+          challenge: null,
+          lastReveal: { year: null, activeCorrect: false, challengerWon: false },
+        };
+      }
+
+      const card: TimelineCard = { track: action.track, year };
+      const teams: [TeamState, TeamState] = [...state.teams];
+
+      const active = teams[state.activeTeam];
+      const activeCorrect = fits(active.timeline, state.placementIndex, year);
+
+      if (activeCorrect) {
+        teams[state.activeTeam] = {
+          ...active,
+          timeline: insertCard(active.timeline, state.placementIndex, card),
+        };
+      }
+
+      let challengerWon = false;
+
+      if (state.challenge && !activeCorrect) {
+        // Active team was wrong: the challenger gets the coin back, and wins
+        // the song too if their own placement fits. (If the active team was
+        // right, the challenge coin stays lost — house rule.)
+        const { challenger, index } = state.challenge;
+        const challengerTeam = teams[challenger];
+
+        if (fits(challengerTeam.timeline, index, year)) {
+          challengerWon = true;
+          teams[challenger] = {
+            ...challengerTeam,
+            coins: challengerTeam.coins + 1,
+            timeline: insertCard(challengerTeam.timeline, index, card),
+          };
+        } else {
+          teams[challenger] = { ...challengerTeam, coins: challengerTeam.coins + 1 };
+        }
+      }
+
+      return {
+        ...state,
+        teams,
+        phase: 'revealed',
+        songBetResolved: state.songBet === null,
+        lastReveal: { year, activeCorrect, challengerWon },
+      };
+    }
+
+    case 'resolveSongBet': {
+      if (state.phase !== 'revealed' || state.songBet === null || state.songBetResolved) return state;
+
+      const teams: [TeamState, TeamState] = [...state.teams];
+      teams[state.songBet] = {
+        ...teams[state.songBet],
+        coins: teams[state.songBet].coins + (action.correct ? 1 : -1),
+      };
+
+      return { ...state, teams, songBetResolved: true };
+    }
+
+    case 'nextRound': {
+      if (state.phase !== 'revealed' || !state.songBetResolved) return state;
+
+      const winner = state.teams.findIndex((team) => team.timeline.length >= WINNING_CARDS);
+
+      if (winner !== -1) {
+        return { ...state, phase: 'gameover', winner: winner as TeamId };
+      }
+
+      const nextTeam = otherTeam(state.activeTeam);
+
+      return {
+        ...state,
+        activeTeam: nextTeam,
+        phase: 'placing',
+        placementIndex: state.teams[nextTeam].timeline.length,
+        songBet: null,
+        songBetResolved: false,
+        challenge: null,
+        lastReveal: null,
+      };
+    }
+
+    default:
+      return state;
+  }
+};
