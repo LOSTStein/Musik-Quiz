@@ -1,7 +1,8 @@
 import React, { createContext, useState, useEffect, useContext, useCallback } from 'react';
 import { getUserProfile } from '../services/spotifyApi';
 import { refreshAccessToken } from '../services/auth';
-import { clearTokens, hasAccessToken, isAccessTokenExpired } from '../services/tokenStorage';
+import { clearTokens, hasAccessToken, hasGrantedScopes, isAccessTokenExpired } from '../services/tokenStorage';
+import { SPOTIFY_SCOPES } from '../config';
 import { UserProfile } from '../types/spotify';
 
 interface AuthContextType {
@@ -31,6 +32,16 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   const checkAuthStatus = useCallback(async () => {
     if (!hasAccessToken()) {
+      setIsAuthenticated(false);
+      setUser(null);
+      setLoading(false);
+      return;
+    }
+
+    // A token granted fewer scopes than the app now needs can't be widened by
+    // refreshing — end the session so the next login re-prompts for consent.
+    if (!hasGrantedScopes(SPOTIFY_SCOPES)) {
+      clearTokens();
       setIsAuthenticated(false);
       setUser(null);
       setLoading(false);

@@ -20,4 +20,6 @@ export const SPOTIFY_SCOPES = [
   'user-library-read',
   // Required by PUT /me/player/play — without it full-song playback fails
   'user-modify-playback-state',
+  // Required by GET /me/player — the progress bar reads the playback position
+  'user-read-playback-state',
 ];
