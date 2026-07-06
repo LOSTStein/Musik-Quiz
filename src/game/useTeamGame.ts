@@ -22,7 +22,8 @@ export const useTeamGame = () => {
     buyCard: (team: TeamId) => dispatch({ type: 'buyCard', team, year: randomTimelineYear() }),
     skipSong: () => dispatch({ type: 'skipSong' }),
     skipTurn: () => dispatch({ type: 'skipTurn' }),
-    reveal: (track: Track) => dispatch({ type: 'reveal', track }),
+    reveal: (track: Track, originalYear?: number | null) =>
+      dispatch({ type: 'reveal', track, originalYear }),
     resolveSongBet: (correct: boolean) => dispatch({ type: 'resolveSongBet', correct }),
     nextRound: () => dispatch({ type: 'nextRound' }),
 

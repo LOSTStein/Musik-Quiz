@@ -123,6 +123,35 @@ describe('placing and reveal', () => {
     expect(twice).toBe(once);
   });
 
+  it('an older original release year overrides the album year for scoring', () => {
+    // anchor 2000, slot above it → album year 2011 would fit, but the
+    // original 1975 does not
+    const state = run(game(2000), {
+      type: 'reveal',
+      track: track('2011'),
+      originalYear: 1975,
+    });
+    expect(state.lastReveal?.year).toBe(1975);
+    expect(state.lastReveal?.activeCorrect).toBe(false);
+    expect(state.teams[0].timeline).toHaveLength(1);
+  });
+
+  it('the timeline card carries the original year', () => {
+    const state = run(game(1950), { type: 'reveal', track: track('2011'), originalYear: 1975 });
+    expect(state.teams[0].timeline.map((c) => c.year)).toEqual([1950, 1975]);
+  });
+
+  it('a newer "original" year is ignored — the older year always scores', () => {
+    const state = run(game(1950), { type: 'reveal', track: track('1994'), originalYear: 2005 });
+    expect(state.lastReveal?.year).toBe(1994);
+  });
+
+  it('the original year rescues a track without an album release year', () => {
+    const state = run(game(1950), { type: 'reveal', track: track(''), originalYear: 1980 });
+    expect(state.lastReveal?.year).toBe(1980);
+    expect(state.teams[0].timeline.map((c) => c.year)).toEqual([1950, 1980]);
+  });
+
   it('a track without a release year voids the round and refunds the challenge', () => {
     let state = run(game(), { type: 'betSong', team: 0 }, { type: 'challenge' });
     expect(state.teams[1].coins).toBe(STARTING_COINS - 1);

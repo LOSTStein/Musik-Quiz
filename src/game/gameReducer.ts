@@ -48,7 +48,8 @@ export type GameAction =
   | { type: 'buyCard'; team: TeamId; year: number }
   | { type: 'skipSong' }
   | { type: 'skipTurn' }
-  | { type: 'reveal'; track: Track }
+  /** originalYear: oldest year of an older release of the same song, if known. */
+  | { type: 'reveal'; track: Track; originalYear?: number | null }
   | { type: 'resolveSongBet'; correct: boolean }
   | { type: 'nextRound' };
 
@@ -236,7 +237,17 @@ export const gameReducer = (state: GameState, action: GameAction): GameState => 
     case 'reveal': {
       if (state.phase !== 'placing') return state;
 
-      const year = parseYear(action.track);
+      // Songs re-released on newer albums carry the wrong (newer) album year —
+      // the original release year is the one the game is about, so the older
+      // of the two scores and lands on the timeline card.
+      const albumYear = parseYear(action.track);
+      const originalYear = action.originalYear ?? null;
+      const year =
+        albumYear === null
+          ? originalYear
+          : originalYear === null
+            ? albumYear
+            : Math.min(albumYear, originalYear);
 
       // Void round: no usable release year — refund the challenge coin,
       // cancel the song bet, nothing else changes.
