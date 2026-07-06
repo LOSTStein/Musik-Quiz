@@ -1,6 +1,6 @@
 import React from 'react';
 import { Track } from '../types/spotify';
-import { formatReleaseDate, getReleaseYear } from '../utils/date';
+import { formatReleaseDate, getReleaseYear, parseReleaseYearNumber } from '../utils/date';
 
 const RevealField: React.FC<{ label: string; children: React.ReactNode }> = ({
   label,
@@ -17,7 +17,12 @@ const RevealField: React.FC<{ label: string; children: React.ReactNode }> = ({
  * fields sit on one line; as the viewport (or browser zoom) tightens they
  * flow below each other — 4 → 2×2 → 1 per row — without any breakpoints.
  */
-const TrackReveal: React.FC<{ track: Track; revealed: boolean }> = ({ track, revealed }) => {
+const TrackReveal: React.FC<{
+  track: Track;
+  revealed: boolean;
+  /** Oldest year of an older release of the same song — the year that scored. */
+  originalYear: number | null;
+}> = ({ track, revealed, originalYear }) => {
   if (!revealed) {
     return (
       <div className="flex justify-center w-full mt-8">
@@ -27,6 +32,8 @@ const TrackReveal: React.FC<{ track: Track; revealed: boolean }> = ({ track, rev
   }
 
   const showAlbum = track.album.name !== track.name;
+  const albumYear = parseReleaseYearNumber(track.album.release_date);
+  const showOriginalYear = originalYear !== null && (albumYear === null || originalYear < albumYear);
 
   return (
     <div className="flex flex-wrap justify-center items-start gap-x-10 gap-y-4 px-4 w-full mt-8">
@@ -39,6 +46,12 @@ const TrackReveal: React.FC<{ track: Track; revealed: boolean }> = ({ track, rev
         <div className="text-[#18d860]/70 text-sm hidden md:block">
           {formatReleaseDate(track.album.release_date)}
         </div>
+        {/* The album is a re-release — the original year is the one that scores */}
+        {showOriginalYear && (
+          <div className="text-amber-400 text-xl font-bold mt-1">
+            Original release: {originalYear}
+          </div>
+        )}
       </div>
 
       <RevealField label="Song:">{track.name}</RevealField>

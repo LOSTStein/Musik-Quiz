@@ -2,6 +2,7 @@ import axios from 'axios';
 import { refreshAccessToken } from './auth';
 import { getAccessToken, isAccessTokenExpired } from './tokenStorage';
 import { SPOTIFY_API_BASE_URL } from '../config';
+import { earliestMatchingYear, normalizeTitle, VersionCandidate } from '../utils/trackTitle';
 import {
   Album,
   AlbumTrack,
@@ -170,6 +171,42 @@ export const searchPlaylists = (query: string, wanted = 24, signal?: AbortSignal
 
 export const searchAlbums = (query: string, wanted = 24, signal?: AbortSignal): Promise<Album[]> =>
   searchPaged<Album>('album', 'albums', query, wanted, signal);
+
+/**
+ * Oldest release year among other versions of the same song (same normalized
+ * title + a shared artist). Re-releases and remaster albums carry a newer
+ * album date than the song's true release — this finds the original. Null
+ * when nothing older is found or the search fails; the caller then keeps the
+ * album year.
+ */
+export const findOriginalReleaseYear = async (
+  track: Track,
+  signal?: AbortSignal
+): Promise<number | null> => {
+  const title = normalizeTitle(track.name) || track.name;
+  const artist = track.artists[0]?.name ?? '';
+  // Field-filter values break on embedded quotes — drop them
+  const query = `track:"${title.replace(/"/g, '')}" artist:"${artist.replace(/"/g, '')}"`;
+
+  try {
+    const response = await api.get('/search', {
+      params: { q: query, type: 'track', limit: 50, market: 'from_token' },
+      signal,
+    });
+
+    const items: (VersionCandidate | null)[] = response.data.tracks?.items ?? [];
+
+    // Deliberately no isPlayable filter: a region-locked or delisted original
+    // is exactly the version whose year matters
+    return earliestMatchingYear(
+      track,
+      items.filter((item): item is VersionCandidate => item !== null)
+    );
+  } catch (error) {
+    if (!axios.isCancel(error)) console.error('Original release year lookup failed:', error);
+    return null;
+  }
+};
 
 // ---------------------------------------------------------------------------
 // Random-track strategies per source (draw without replacement)

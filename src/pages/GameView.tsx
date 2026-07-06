@@ -16,6 +16,7 @@ import Timeline from '../components/game/Timeline';
 import VictoryScreen from '../components/game/VictoryScreen';
 import { BUY_CARD_COST, TeamId, WINNING_CARDS, scoreCount } from '../game/gameReducer';
 import { useTeamGame } from '../game/useTeamGame';
+import { useOriginalYear } from '../hooks/useOriginalYear';
 import { useRandomTrack } from '../hooks/useRandomTrack';
 import { useSpotifyPlayer } from '../hooks/useSpotifyPlayer';
 import { TrackSource } from '../types/spotify';
@@ -39,6 +40,16 @@ const GameView: React.FC<GameViewProps> = ({ sourceKind }) => {
     useSpotifyPlayer(track);
   const [revealed, setRevealed] = useState<boolean>(false);
 
+  // Frozen at flip time so the reveal panel and the scoring always agree,
+  // even if the lookup resolves after the card was flipped
+  const originalYear = useOriginalYear(track);
+  const [revealedOriginalYear, setRevealedOriginalYear] = useState<number | null>(null);
+
+  const hideReveal = () => {
+    setRevealed(false);
+    setRevealedOriginalYear(null);
+  };
+
   const [gameMode, setGameMode] = useState<boolean>(false);
   const game = useTeamGame();
   const { state: gameState } = game;
@@ -50,13 +61,16 @@ const GameView: React.FC<GameViewProps> = ({ sourceKind }) => {
       game.startGame();
       // Flip the current card back so round 1 starts unrevealed (an already
       // known song costs nothing: the first placement is always correct).
-      setRevealed(false);
+      hideReveal();
       setGameMode(true);
     }
   };
 
   const handleReveal = () => {
-    if (gameMode && track && !revealed) game.reveal(track);
+    if (!revealed) {
+      setRevealedOriginalYear(originalYear);
+      if (gameMode && track) game.reveal(track, originalYear);
+    }
     setRevealed(true);
   };
 
@@ -67,14 +81,14 @@ const GameView: React.FC<GameViewProps> = ({ sourceKind }) => {
       if (someoneWon) return; // VictoryScreen takes over — don't burn a track
     }
 
-    setRevealed(false);
+    hideReveal();
     await stop();
     await nextTrack();
   };
 
   const handleNewGame = async () => {
     game.startGame();
-    setRevealed(false);
+    hideReveal();
     await stop();
     await nextTrack();
   };
@@ -82,14 +96,14 @@ const GameView: React.FC<GameViewProps> = ({ sourceKind }) => {
   // Escape hatches: new song for the same team / pass the turn entirely
   const handleSkipSong = async () => {
     game.skipSong();
-    setRevealed(false);
+    hideReveal();
     await stop();
     await nextTrack();
   };
 
   const handleSkipTurn = async () => {
     game.skipTurn();
-    setRevealed(false);
+    hideReveal();
     await stop();
     await nextTrack();
   };
@@ -311,7 +325,7 @@ const GameView: React.FC<GameViewProps> = ({ sourceKind }) => {
 
             {/* Inside the center column so it sits right below the cover,
                 not below the tall timelines */}
-            <TrackReveal track={track} revealed={revealed} />
+            <TrackReveal track={track} revealed={revealed} originalYear={revealedOriginalYear} />
 
             {gameMode && gameState.phase === 'placing' && (
               <div className="flex justify-center gap-6 mt-6">
