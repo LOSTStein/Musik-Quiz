@@ -49,6 +49,7 @@ describe('earliestMatchingYear', () => {
     id: 'x',
     name,
     uri: 'spotify:track:x',
+    duration_ms: 200_000,
     preview_url: null,
     artists: [{ name: artistName }],
     album: { name: 'Album', images: [], release_date: '2011-01-01' },

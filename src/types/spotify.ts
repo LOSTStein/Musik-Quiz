@@ -19,6 +19,7 @@ export interface Track {
   id: string;
   name: string;
   uri: string;
+  duration_ms: number;
   preview_url: string | null;
   artists: Artist[];
   album: Pick<Album, 'name' | 'images' | 'release_date'>;

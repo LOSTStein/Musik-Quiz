@@ -375,3 +375,26 @@ export const pausePlayback = (deviceId?: string): Promise<unknown> =>
 /** A play call without a track body resumes the device's current playback. */
 export const resumePlayback = (deviceId: string): Promise<unknown> =>
   api.put('/me/player/play', {}, { params: { device_id: deviceId } });
+
+export interface PlaybackState {
+  progressMs: number;
+  isPlaying: boolean;
+  itemId: string | null;
+}
+
+/**
+ * The user's current playback position, wherever it plays (needs the
+ * user-read-playback-state scope). Null when no device is active — Spotify
+ * answers 204 with an empty body then.
+ */
+export const getPlaybackState = async (): Promise<PlaybackState | null> => {
+  const response = await api.get('/me/player');
+
+  if (response.status === 204 || !response.data) return null;
+
+  return {
+    progressMs: response.data.progress_ms ?? 0,
+    isPlaying: Boolean(response.data.is_playing),
+    itemId: response.data.item?.id ?? null,
+  };
+};

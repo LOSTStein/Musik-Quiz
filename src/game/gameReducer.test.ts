@@ -15,6 +15,7 @@ const track = (releaseDate: string, id = 'x'): Track => ({
   id,
   name: `Song ${id}`,
   uri: `spotify:track:${id}`,
+  duration_ms: 200_000,
   preview_url: null,
   artists: [{ name: 'Artist' }],
   album: { name: 'Album', images: [], release_date: releaseDate },
