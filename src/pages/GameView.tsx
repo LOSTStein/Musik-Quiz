@@ -6,6 +6,7 @@ import GameHeader from '../components/GameHeader';
 import HiddenCover from '../components/HiddenCover';
 import LoadingScreen from '../components/LoadingScreen';
 import PlayButton from '../components/PlayButton';
+import ProgressBar from '../components/ProgressBar';
 import RoundIconButton from '../components/RoundIconButton';
 import { RestartIcon } from '../components/icons';
 import TrackReveal from '../components/TrackReveal';
@@ -36,8 +37,20 @@ const GameView: React.FC<GameViewProps> = ({ sourceKind }) => {
   );
 
   const { collectionName, track, loading, error, exhausted, nextTrack } = useRandomTrack(source);
-  const { playing, paused, canPlay, usingPreview, playbackError, play, pause, resume, restart, stop } =
-    useSpotifyPlayer(track);
+  const {
+    playing,
+    paused,
+    canPlay,
+    usingPreview,
+    playbackError,
+    positionMs,
+    durationMs,
+    play,
+    pause,
+    resume,
+    restart,
+    stop,
+  } = useSpotifyPlayer(track);
   const [revealed, setRevealed] = useState<boolean>(false);
 
   // Frozen at flip time so the reveal panel and the scoring always agree,
@@ -294,6 +307,10 @@ const GameView: React.FC<GameViewProps> = ({ sourceKind }) => {
                 Next Track
               </Button>
             </div>
+
+            {positionMs !== null && durationMs !== null && (
+              <ProgressBar positionMs={positionMs} durationMs={durationMs} />
+            )}
 
             {usingPreview && !track.preview_url && (
               <div className="flex justify-center mt-4">

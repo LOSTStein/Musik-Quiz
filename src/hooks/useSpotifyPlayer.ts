@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useAuth } from '../context/AuthContext';
 import {
   getAvailableDevices,
+  getPlaybackState,
   pausePlayback,
   resumePlayback,
   startPlayback,
@@ -19,6 +20,8 @@ interface SpotifyPlayer {
   /** Unlocks the playback element in browsers with strict gesture policies (Safari, mobile). */
   activateElement?: () => Promise<void>;
   addListener: (event: string, callback: (data: any) => void) => boolean;
+  /** Local call (no network): null when this device isn't playing. */
+  getCurrentState: () => Promise<{ position: number; duration: number; paused: boolean } | null>;
 }
 
 declare global {
@@ -37,6 +40,15 @@ declare global {
 const SDK_URL = 'https://sdk.scdn.co/spotify-player.js';
 const PLAYER_NAME = 'Hitster Game Player';
 const VOLUME = 0.7;
+const PREVIEW_DURATION_MS = 30_000;
+
+// The progress bar advances on a local clock and is periodically re-anchored
+// against the authoritative source (SDK state or GET /me/player)
+const TICK_MS = 500;
+const SYNC_INTERVAL_MS = 5000;
+// Poll answers issued around a user command are stale — the optimistic local
+// state wins inside this window
+const COMMAND_GRACE_MS = 2000;
 
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -63,6 +75,10 @@ export const useSpotifyPlayer = (track: Track | null) => {
   const [playerReady, setPlayerReady] = useState<boolean>(false);
   const [deviceId, setDeviceId] = useState<string | null>(null);
   const [playbackError, setPlaybackError] = useState<string | null>(null);
+  /** State mirror of modeRef so effects can react to mode changes. */
+  const [mode, setMode] = useState<PlaybackMode | null>(null);
+  /** Playback position for the progress bar; null until a track has started. */
+  const [positionMs, setPositionMs] = useState<number | null>(null);
 
   const playerRef = useRef<SpotifyPlayer | null>(null);
   const audioRef = useRef<HTMLAudioElement | null>(null);
@@ -72,6 +88,17 @@ export const useSpotifyPlayer = (track: Track | null) => {
   // True once the SDK device turned out to be unregistered with the Web API
   // (typical on Safari) — skip the futile attempts on subsequent plays
   const sdkDeviceDeadRef = useRef<boolean>(false);
+  // Anchor of the local playback clock: a known position at a known wall time
+  const positionBaseRef = useRef<{ positionMs: number; at: number } | null>(null);
+  const lastCommandAtRef = useRef<number>(0);
+  // True once GET /me/player answered 403 (scope not granted) — local clock only
+  const pollDeadRef = useRef<boolean>(false);
+
+  /** Re-anchors the playback clock at a freshly learned position. */
+  const rebase = useCallback((ms: number) => {
+    positionBaseRef.current = { positionMs: ms, at: Date.now() };
+    setPositionMs(ms);
+  }, []);
 
   const usingPreview = !isPremium;
 
@@ -103,7 +130,10 @@ export const useSpotifyPlayer = (track: Track | null) => {
       });
       player.addListener('not_ready', () => setPlayerReady(false));
       player.addListener('player_state_changed', (state) => {
-        if (state) setPlaying(!state.paused);
+        if (state) {
+          setPlaying(!state.paused);
+          rebase(state.position);
+        }
       });
       player.addListener('initialization_error', ({ message }) => fail(message));
       player.addListener('authentication_error', ({ message }) => fail(message));
@@ -139,7 +169,7 @@ export const useSpotifyPlayer = (track: Track | null) => {
       setPlayerReady(false);
       setDeviceId(null);
     };
-  }, [isPremium]);
+  }, [isPremium, rebase]);
 
   // One preview <audio> element per track
   useEffect(() => {
@@ -151,6 +181,8 @@ export const useSpotifyPlayer = (track: Track | null) => {
         audio.currentTime = 0;
         setPlaying(false);
         setHasStarted(false);
+        positionBaseRef.current = null;
+        setPositionMs(null);
       });
       audioRef.current = audio;
     }
@@ -161,6 +193,10 @@ export const useSpotifyPlayer = (track: Track | null) => {
       audioRef.current?.pause();
       audioRef.current = null;
       modeRef.current = null;
+      setMode(null);
+      positionBaseRef.current = null;
+      setPositionMs(null);
+      pollDeadRef.current = false;
       setPlaying(false);
       setHasStarted(false);
     };
@@ -168,12 +204,24 @@ export const useSpotifyPlayer = (track: Track | null) => {
 
   const markStarted = (mode: PlaybackMode) => {
     modeRef.current = mode;
+    setMode(mode);
+    lastCommandAtRef.current = Date.now();
+    rebase(0);
     setHasStarted(true);
     setPlaying(true);
     setPlaybackError(null);
   };
 
   const pause = useCallback(async () => {
+    // Freeze the clock where the user hit pause
+    const base = positionBaseRef.current;
+    if (modeRef.current === 'preview' && audioRef.current) {
+      rebase(audioRef.current.currentTime * 1000);
+    } else if (base) {
+      rebase(base.positionMs + (Date.now() - base.at));
+    }
+    lastCommandAtRef.current = Date.now();
+
     audioRef.current?.pause();
 
     try {
@@ -191,13 +239,17 @@ export const useSpotifyPlayer = (track: Track | null) => {
     }
 
     setPlaying(false);
-  }, []);
+  }, [rebase]);
 
   /** Full stop for track changes: pause and forget the position. */
   const stop = useCallback(async () => {
     await pause();
     modeRef.current = null;
+    setMode(null);
     remoteDeviceRef.current = null;
+    positionBaseRef.current = null;
+    setPositionMs(null);
+    pollDeadRef.current = false;
     setHasStarted(false);
   }, [pause]);
 
@@ -319,6 +371,8 @@ export const useSpotifyPlayer = (track: Track | null) => {
 
   /** Continues where the track was paused. */
   const resume = async () => {
+    lastCommandAtRef.current = Date.now();
+
     try {
       switch (modeRef.current) {
         case 'preview':
@@ -334,6 +388,8 @@ export const useSpotifyPlayer = (track: Track | null) => {
           return play();
       }
 
+      // The clock continues from the frozen position, anchored at now
+      if (positionBaseRef.current) rebase(positionBaseRef.current.positionMs);
       setPlaying(true);
       setPlaybackError(null);
     } catch (error) {
@@ -344,6 +400,8 @@ export const useSpotifyPlayer = (track: Track | null) => {
 
   /** Restarts the current track from the beginning on the same device. */
   const restart = async () => {
+    lastCommandAtRef.current = Date.now();
+
     try {
       switch (modeRef.current) {
         case 'preview':
@@ -362,6 +420,7 @@ export const useSpotifyPlayer = (track: Track | null) => {
           return play();
       }
 
+      rebase(0);
       setPlaying(true);
       setPlaybackError(null);
     } catch (error) {
@@ -370,8 +429,91 @@ export const useSpotifyPlayer = (track: Track | null) => {
     }
   };
 
+  // Local playback clock: while playing, extrapolate from the last anchor
+  // (fixed anchor, no cumulative drift); previews read their audio element
+  useEffect(() => {
+    if (!playing || !mode) return;
+
+    const tick = () => {
+      if (mode === 'preview') {
+        if (audioRef.current) rebase(audioRef.current.currentTime * 1000);
+        return;
+      }
+
+      const base = positionBaseRef.current;
+      if (base) setPositionMs(base.positionMs + (Date.now() - base.at));
+    };
+
+    tick();
+    const id = setInterval(tick, TICK_MS);
+    return () => clearInterval(id);
+  }, [playing, mode, rebase]);
+
+  // Periodic re-anchoring against the authoritative source. SDK: a local
+  // getCurrentState call. Remote device: GET /me/player — this also notices
+  // pause/seek done on the other device (phone, desktop app).
+  useEffect(() => {
+    if (!hasStarted || !track || mode === null || mode === 'preview') return;
+
+    const sync = async () => {
+      if (mode === 'sdk') {
+        const state = await playerRef.current?.getCurrentState();
+        if (state) rebase(state.position);
+        return;
+      }
+
+      if (pollDeadRef.current) return;
+
+      try {
+        const state = await getPlaybackState();
+
+        if (!state || Date.now() - lastCommandAtRef.current < COMMAND_GRACE_MS) return;
+        // Relinked tracks may report a different id — keep the local clock then
+        if (state.itemId !== track.id) return;
+
+        rebase(state.progressMs);
+        setPlaying(state.isPlaying);
+      } catch (error: any) {
+        if (error?.response?.status === 403) {
+          // Scope not granted — the local clock keeps working, stop asking
+          pollDeadRef.current = true;
+        } else {
+          console.error('Playback state poll failed:', error);
+        }
+      }
+    };
+
+    const id = setInterval(sync, SYNC_INTERVAL_MS);
+    return () => clearInterval(id);
+  }, [mode, hasStarted, track, rebase]);
+
   const paused = hasStarted && !playing;
   const canPlay = usingPreview ? Boolean(track?.preview_url) : true;
 
-  return { playing, paused, canPlay, usingPreview, playbackError, play, pause, resume, restart, stop };
+  // Previews play a ~30s excerpt — its real length lives on the audio element
+  const audio = audioRef.current;
+  const durationMs =
+    mode === 'preview'
+      ? audio && Number.isFinite(audio.duration) && audio.duration > 0
+        ? audio.duration * 1000
+        : PREVIEW_DURATION_MS
+      : track?.duration_ms ?? null;
+
+  const clampedPositionMs =
+    positionMs !== null && durationMs !== null ? Math.min(positionMs, durationMs) : positionMs;
+
+  return {
+    playing,
+    paused,
+    canPlay,
+    usingPreview,
+    playbackError,
+    positionMs: clampedPositionMs,
+    durationMs,
+    play,
+    pause,
+    resume,
+    restart,
+    stop,
+  };
 };
