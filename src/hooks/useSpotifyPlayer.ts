@@ -130,7 +130,10 @@ export const useSpotifyPlayer = (track: Track | null) => {
       });
       player.addListener('not_ready', () => setPlayerReady(false));
       player.addListener('player_state_changed', (state) => {
-        if (state) {
+        // Only mirror events while the SDK device owns playback — the pause
+        // inside stop() echoes one AFTER stop cleared the clock, and applying
+        // it would resurrect the old track's position
+        if (state && modeRef.current === 'sdk') {
           setPlaying(!state.paused);
           rebase(state.position);
         }
@@ -508,7 +511,9 @@ export const useSpotifyPlayer = (track: Track | null) => {
     canPlay,
     usingPreview,
     playbackError,
-    positionMs: clampedPositionMs,
+    // hasStarted gate: whatever stray async lands after stop(), the bar stays
+    // reset until the next track actually starts
+    positionMs: hasStarted ? clampedPositionMs : null,
     durationMs,
     play,
     pause,
