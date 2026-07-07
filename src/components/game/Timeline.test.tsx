@@ -11,7 +11,11 @@ const teamWith = (timeline: TeamState['timeline']): TeamState => ({
 describe('Timeline header card count', () => {
   it('does not count the start anchor', () => {
     render(
-      <Timeline team={teamWith([{ track: null, year: 1975, kind: 'anchor' }])} isActive={false} />
+      <Timeline
+        team={teamWith([{ track: null, year: 1975, kind: 'anchor' }])}
+        isActive={false}
+        side="left"
+      />
     );
     expect(screen.getByText(/0\/10/)).toBeTruthy();
   });
@@ -24,6 +28,7 @@ describe('Timeline header card count', () => {
           { track: null, year: 1990, kind: 'bonus' },
         ])}
         isActive={false}
+        side="left"
       />
     );
     expect(screen.getByText(/1\/10/)).toBeTruthy();

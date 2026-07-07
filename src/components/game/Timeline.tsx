@@ -1,12 +1,14 @@
 import React from 'react';
 import { TeamState, WINNING_CARDS, scoreCount } from '../../game/gameReducer';
-import { BlankCard, EmptySlot, RevealedCard } from './TimelineCardView';
+import { BlankCard, CardSide, EmptySlot, RevealedCard } from './TimelineCardView';
 
 
 interface TimelineProps {
   team: TeamState;
   /** Whose turn it is — highlights the column. */
   isActive: boolean;
+  /** Which card edge carries the year — this column's outer board edge. */
+  side: CardSide;
   /** Slot (in ascending timeline order) of this team's blank card, if any. */
   blankAt?: number;
   onMove?: (dir: -1 | 1) => void;
@@ -18,7 +20,7 @@ interface TimelineProps {
  * newest-first ("Today" on top, "1900" at the bottom); slots not yet won
  * show as faint placeholders above the cards.
  */
-const Timeline: React.FC<TimelineProps> = ({ team, isActive, blankAt, onMove }) => {
+const Timeline: React.FC<TimelineProps> = ({ team, isActive, side, blankAt, onMove }) => {
   const rows: React.ReactNode[] = [];
 
   // One faint placeholder per card still needed to win (songs and bonus
@@ -43,7 +45,9 @@ const Timeline: React.FC<TimelineProps> = ({ team, isActive, blankAt, onMove }) 
 
     if (slot > 0) {
       const card = team.timeline[slot - 1];
-      rows.push(<RevealedCard key={`${card.track?.id ?? 'anchor'}-${card.year}`} card={card} />);
+      rows.push(
+        <RevealedCard key={`${card.track?.id ?? 'anchor'}-${card.year}`} card={card} side={side} />
+      );
     }
   }
 

@@ -173,6 +173,7 @@ const GameView: React.FC<GameViewProps> = ({ sourceKind }) => {
         <Timeline
           team={gameState.teams[teamId]}
           isActive={gameState.activeTeam === teamId}
+          side={teamId === 0 ? 'left' : 'right'}
           blankAt={blankAt}
           onMove={(dir) => game.moveCard(teamId, dir)}
         />

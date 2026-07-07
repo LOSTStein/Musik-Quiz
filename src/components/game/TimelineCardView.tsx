@@ -4,20 +4,33 @@ import { TimelineCard } from '../../game/gameReducer';
 /** All timeline rows share one height so the board's 11 slots stay aligned. */
 export const SLOT_CLASS = 'h-12';
 
-export const RevealedCard: React.FC<{ card: TimelineCard }> = ({ card }) => (
+/** Which edge of the card carries the year — each team's outer board edge. */
+export type CardSide = 'left' | 'right';
+
+export const RevealedCard: React.FC<{ card: TimelineCard; side: CardSide }> = ({ card, side }) => (
   <div
-    className={`${SLOT_CLASS} bg-[#242424] rounded-full px-4 flex flex-col justify-center overflow-hidden text-center`}
+    className={`${SLOT_CLASS} bg-[#242424] rounded-full overflow-hidden px-4 flex items-center gap-2 ${
+      side === 'right' ? 'flex-row-reverse' : ''
+    }`}
   >
-    <span className="text-[#18d860] font-bold text-sm leading-tight">{card.year}</span>
-    {card.track ? (
-      <p className="text-gray-300 text-xs leading-tight truncate">
-        {card.track.name} — {card.track.artists[0]?.name}
-      </p>
-    ) : (
-      <p className="text-gray-500 text-xs leading-tight italic">
-        {card.kind === 'anchor' ? 'Start card' : 'Bonus card'}
-      </p>
-    )}
+    <span className="text-[#18d860] font-bold text-2xl lg:text-3xl leading-none shrink-0">
+      {card.year}
+    </span>
+    {/* min-w-0: without it the flex item refuses to shrink and truncate is inert */}
+    <div className="flex-1 min-w-0 flex flex-col justify-center text-center">
+      {card.track ? (
+        <>
+          <p className="text-gray-300 text-xs leading-tight truncate">
+            {card.track.artists[0]?.name}
+          </p>
+          <p className="text-gray-300 text-xs leading-tight truncate">{card.track.name}</p>
+        </>
+      ) : (
+        <p className="text-gray-500 text-xs leading-tight italic">
+          {card.kind === 'anchor' ? 'Start card' : 'Bonus card'}
+        </p>
+      )}
+    </div>
   </div>
 );
 
