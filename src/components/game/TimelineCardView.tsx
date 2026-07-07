@@ -44,26 +44,46 @@ interface BlankCardProps {
   canDown: boolean;
   /** dir is in timeline order: +1 = toward Today (up), -1 = toward 1900 (down). */
   onMove: (dir: -1 | 1) => void;
+  /** Starts a drag; the whole zone between the arrows is the handle. */
+  onHandlePointerDown?: (e: React.PointerEvent<HTMLDivElement>) => void;
+  dragging?: boolean;
 }
 
-export const BlankCard: React.FC<BlankCardProps> = ({ canUp, canDown, onMove }) => (
+export const BlankCard: React.FC<BlankCardProps> = ({
+  canUp,
+  canDown,
+  onMove,
+  onHandlePointerDown,
+  dragging,
+}) => (
   <div
-    className={`${SLOT_CLASS} border-2 border-dashed border-[#18d860] bg-[#18d860]/10 rounded-full px-3 flex items-center justify-between`}
+    className={`${SLOT_CLASS} border-2 border-dashed border-[#18d860] bg-[#18d860]/10 rounded-full px-3 flex items-center ${
+      dragging ? 'ring-2 ring-[#18d860]' : ''
+    }`}
   >
     <button
       onClick={() => onMove(1)}
       disabled={!canUp}
       title="Move toward Today"
-      className="text-[#18d860] font-bold px-2 py-0.5 rounded hover:bg-[#18d860]/20 disabled:opacity-30"
+      className="shrink-0 text-[#18d860] font-bold px-2 py-0.5 rounded hover:bg-[#18d860]/20 disabled:opacity-30"
     >
       ▲
     </button>
-    <span className="text-lg">❓</span>
+    {/* touch-none: a drag must move the card, never scroll the page */}
+    <div
+      className={`flex-1 self-stretch flex items-center justify-center touch-none select-none ${
+        dragging ? 'cursor-grabbing' : 'cursor-grab'
+      }`}
+      onPointerDown={onHandlePointerDown}
+      title="Drag to move"
+    >
+      <span className="text-lg">❓</span>
+    </div>
     <button
       onClick={() => onMove(-1)}
       disabled={!canDown}
       title="Move toward 1900"
-      className="text-[#18d860] font-bold px-2 py-0.5 rounded hover:bg-[#18d860]/20 disabled:opacity-30"
+      className="shrink-0 text-[#18d860] font-bold px-2 py-0.5 rounded hover:bg-[#18d860]/20 disabled:opacity-30"
     >
       ▼
     </button>

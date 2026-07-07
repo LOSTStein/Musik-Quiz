@@ -176,6 +176,7 @@ const GameView: React.FC<GameViewProps> = ({ sourceKind }) => {
           side={teamId === 0 ? 'left' : 'right'}
           blankAt={blankAt}
           onMove={(dir) => game.moveCard(teamId, dir)}
+          onMoveTo={(index) => game.moveCardTo(teamId, index)}
         />
         <TeamActions
           canBetSong={game.canBetSong(teamId)}
