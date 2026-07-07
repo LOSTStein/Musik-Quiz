@@ -17,6 +17,7 @@ export const useTeamGame = () => {
     state,
     startGame: () => dispatch({ type: 'startGame' }),
     moveCard: (team: TeamId, dir: -1 | 1) => dispatch({ type: 'moveCard', team, dir }),
+    moveCardTo: (team: TeamId, index: number) => dispatch({ type: 'moveCardTo', team, index }),
     betSong: (team: TeamId) => dispatch({ type: 'betSong', team }),
     challenge: () => dispatch({ type: 'challenge' }),
     buyCard: (team: TeamId) => dispatch({ type: 'buyCard', team, year: randomTimelineYear() }),

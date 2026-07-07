@@ -43,6 +43,7 @@ export interface GameState {
 export type GameAction =
   | { type: 'startGame' }
   | { type: 'moveCard'; team: TeamId; dir: -1 | 1 }
+  | { type: 'moveCardTo'; team: TeamId; index: number }
   | { type: 'betSong'; team: TeamId }
   | { type: 'challenge' }
   | { type: 'buyCard'; team: TeamId; year: number }
@@ -136,6 +137,24 @@ export const gameReducer = (state: GameState, action: GameAction): GameState => 
           ...state,
           challenge: { ...state.challenge, index: clamp(state.challenge.index + action.dir, max) },
         };
+      }
+
+      return state;
+    }
+
+    case 'moveCardTo': {
+      // Same rules as moveCard, but with an absolute slot (used by dragging).
+      // The index comes from pointer math — reject non-integers defensively.
+      if (state.phase !== 'placing' || !Number.isInteger(action.index)) return state;
+
+      if (action.team === state.activeTeam) {
+        const max = state.teams[state.activeTeam].timeline.length;
+        return { ...state, placementIndex: clamp(action.index, max) };
+      }
+
+      if (state.challenge && action.team === state.challenge.challenger) {
+        const max = state.teams[state.challenge.challenger].timeline.length;
+        return { ...state, challenge: { ...state.challenge, index: clamp(action.index, max) } };
       }
 
       return state;

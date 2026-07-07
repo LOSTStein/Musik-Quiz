@@ -118,6 +118,32 @@ describe('placing and reveal', () => {
     expect(state.teams[0].timeline.map((c) => c.year)).toEqual([1950, 1951, 1990]);
   });
 
+  it('moveCardTo jumps straight to a slot and clamps out-of-range targets', () => {
+    let state = withCards(game(), 0, 2); // 2 song cards, slots 0..2, slot at 0
+    state = run(state, { type: 'moveCardTo', team: 0, index: 2 });
+    expect(state.placementIndex).toBe(2);
+
+    state = run(state, { type: 'moveCardTo', team: 0, index: -5 });
+    expect(state.placementIndex).toBe(0);
+
+    state = run(state, { type: 'moveCardTo', team: 0, index: 99 });
+    expect(state.placementIndex).toBe(2);
+  });
+
+  it('moveCardTo moves the challenger blank, ignores bystanders and bad input', () => {
+    let state = run(game(), { type: 'challenge' }); // team 1 challenges, index at end
+    state = run(state, { type: 'moveCardTo', team: 1, index: 0 });
+    expect(state.challenge?.index).toBe(0);
+
+    // Non-integer indices (broken pointer math) must not corrupt the slot
+    const nan = gameReducer(state, { type: 'moveCardTo', team: 0, index: NaN });
+    expect(nan).toBe(state);
+
+    // Outside the placing phase it's a no-op
+    const revealed = run(state, { type: 'reveal', track: track('1994') });
+    expect(gameReducer(revealed, { type: 'moveCardTo', team: 0, index: 1 })).toBe(revealed);
+  });
+
   it('double reveal is a no-op', () => {
     const once = run(game(), { type: 'reveal', track: track('1994') });
     const twice = run(once, { type: 'reveal', track: track('1994') });
