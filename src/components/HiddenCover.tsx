@@ -76,7 +76,7 @@ const HiddenCover: React.FC<HiddenCoverProps> = ({
               alt="Hidden Album Cover"
               className="w-full h-full object-cover rounded-lg shadow-lg"
             />
-            <div className="absolute inset-0 flex items-center justify-center bg-black bg-opacity-50 rounded-lg">
+            <div className="absolute inset-0 flex items-center justify-center bg-black/50 rounded-lg">
               <span className="text-white text-lg font-medium">Click to reveal</span>
             </div>
           </div>

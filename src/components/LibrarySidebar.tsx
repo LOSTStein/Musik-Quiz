@@ -61,17 +61,17 @@ const LibrarySidebar: React.FC<LibrarySidebarProps> = ({ categories, loading }) 
         value={nameFilter}
         onChange={(e) => setNameFilter(e.target.value)}
         placeholder="Filter your library…"
-        className="mx-2 bg-[#242424] rounded-md px-3 py-1.5 text-sm text-white placeholder-gray-500 focus:outline-none focus:ring-1 focus:ring-[#18d860]"
+        className="mx-2 bg-[#242424] rounded-md px-3 py-1.5 text-sm text-white placeholder:text-gray-500 focus:outline-hidden focus:ring-1 focus:ring-[#18d860]"
       />
 
       <div className="overflow-y-auto flex-1 flex flex-col gap-1 pr-1">
         {loading ? (
           Array.from({ length: 6 }, (_, i) => (
             <div key={i} className="flex items-center gap-3 px-2 py-2 animate-pulse">
-              <div className="w-12 h-12 rounded bg-[#282828] shrink-0"></div>
+              <div className="w-12 h-12 rounded-sm bg-[#282828] shrink-0"></div>
               <div className="flex-1">
-                <div className="h-3 bg-[#282828] rounded w-3/4 mb-2"></div>
-                <div className="h-2 bg-[#282828] rounded w-1/2"></div>
+                <div className="h-3 bg-[#282828] rounded-sm w-3/4 mb-2"></div>
+                <div className="h-2 bg-[#282828] rounded-sm w-1/2"></div>
               </div>
             </div>
           ))

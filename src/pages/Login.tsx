@@ -47,7 +47,7 @@ const Login: React.FC = () => {
                 </div>
               </div>
 
-              <div className="bg-green-900/30 border border-green-500/50 rounded p-3 mb-4">
+              <div className="bg-green-900/30 border border-green-500/50 rounded-sm p-3 mb-4">
                 <p className="text-xs text-green-300">
                   <strong>Your privacy:</strong> We don't store any personal data on our servers. 
                   All data stays in your browser and is used only for the game.

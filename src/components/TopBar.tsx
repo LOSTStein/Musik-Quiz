@@ -35,7 +35,7 @@ const TopBar: React.FC<TopBarProps> = ({ searchTerm, onSearchTermChange, searchi
           value={searchTerm}
           onChange={(e) => onSearchTermChange(e.target.value)}
           placeholder="Search all of Spotify for playlists or albums…"
-          className="w-full bg-[#242424] text-white rounded-full py-2 pl-10 pr-10 text-sm placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-[#18d860]"
+          className="w-full bg-[#242424] text-white rounded-full py-2 pl-10 pr-10 text-sm placeholder:text-gray-400 focus:outline-hidden focus:ring-2 focus:ring-[#18d860]"
         />
         {searching && (
           <div className="absolute right-9 top-1/2 -translate-y-1/2">

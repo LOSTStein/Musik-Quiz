@@ -65,7 +65,7 @@ export const BlankCard: React.FC<BlankCardProps> = ({
       onClick={() => onMove(1)}
       disabled={!canUp}
       title="Move toward Today"
-      className="shrink-0 text-[#18d860] font-bold px-2 py-0.5 rounded hover:bg-[#18d860]/20 disabled:opacity-30"
+      className="shrink-0 text-[#18d860] font-bold px-2 py-0.5 rounded-sm hover:bg-[#18d860]/20 disabled:opacity-30"
     >
       ▲
     </button>
@@ -83,7 +83,7 @@ export const BlankCard: React.FC<BlankCardProps> = ({
       onClick={() => onMove(-1)}
       disabled={!canDown}
       title="Move toward 1900"
-      className="shrink-0 text-[#18d860] font-bold px-2 py-0.5 rounded hover:bg-[#18d860]/20 disabled:opacity-30"
+      className="shrink-0 text-[#18d860] font-bold px-2 py-0.5 rounded-sm hover:bg-[#18d860]/20 disabled:opacity-30"
     >
       ▼
     </button>
