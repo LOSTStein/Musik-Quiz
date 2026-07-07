@@ -15,6 +15,7 @@
     "web-vitals": "^2.1.4"
   },
   "devDependencies": {
+    "@happy-dom/global-registrator": "^20.10.6",
     "@types/babel__core": "^7.20.5",
     "@types/babel__generator": "^7.27.0",
     "@types/babel__template": "^7.4.4",
@@ -31,7 +32,7 @@
   "scripts": {
     "start": "bun --hot serve.ts",
     "build": "bun run build.ts",
-    "test": "react-scripts test"
+    "test": "bun test"
   },
   "eslintConfig": {
     "extends": [
