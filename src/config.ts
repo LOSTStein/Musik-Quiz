@@ -1,3 +1,8 @@
+// Bun inlines a process.env.BUN_PUBLIC_* reference only when that variable is
+// set at bundle time; unset ones reach the browser as-is, where bare `process`
+// doesn't exist. Give those an empty env so they fall through to the defaults.
+(globalThis as { process?: unknown }).process ??= { env: {} };
+
 export const SPOTIFY_CLIENT_ID =
   process.env.BUN_PUBLIC_SPOTIFY_CLIENT_ID ?? '19dbeb5d49504870a620a5f93c3c58f0';
 
