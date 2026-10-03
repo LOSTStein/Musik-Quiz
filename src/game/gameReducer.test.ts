@@ -193,6 +193,98 @@ describe('placing and reveal', () => {
   });
 });
 
+describe('changeYear', () => {
+  it('a wrong placement becomes right and wins the card with the new year', () => {
+    // anchor 2000, slot above it → 1994 is wrong, 2005 fits
+    const song = track('1994');
+    const state = run(game(2000), { type: 'reveal', track: song }, { type: 'changeYear', track: song, year: 2005 });
+    expect(state.phase).toBe('revealed');
+    expect(state.lastReveal).toEqual({ year: 2005, activeCorrect: true, challengerWon: false, yearChanged: true });
+    expect(state.teams[0].timeline.map((c) => c.year)).toEqual([2000, 2005]);
+    expect(state.teams[0].timeline[1].track).toBe(song);
+  });
+
+  it('a right placement becomes wrong and loses the card again', () => {
+    // anchor 1950, slot above it → 1994 fits, 1940 does not
+    const song = track('1994');
+    const state = run(game(), { type: 'reveal', track: song }, { type: 'changeYear', track: song, year: 1940 });
+    expect(state.lastReveal?.activeCorrect).toBe(false);
+    expect(state.teams[0].timeline.map((c) => c.year)).toEqual([1950]);
+  });
+
+  it('a placement that stays right keeps one card, with the new year', () => {
+    const song = track('1994');
+    const state = run(
+      game(),
+      { type: 'reveal', track: song },
+      { type: 'changeYear', track: song, year: 1980 },
+      { type: 'changeYear', track: song, year: 1985 } // can be corrected again
+    );
+    expect(state.teams[0].timeline.map((c) => c.year)).toEqual([1950, 1985]);
+  });
+
+  it('hands the song and the coin to the challenger when the active team turns wrong', () => {
+    // Active anchor 1970, challenger anchor 1950, both slots above the anchor:
+    // 1994 fits for the active team, 1960 only for the challenger
+    const song = track('1994');
+    let state = run(game(1970, 1950), { type: 'challenge' }, { type: 'reveal', track: song });
+    expect(state.teams[1].coins).toBe(STARTING_COINS - 1); // challenge lost
+
+    state = run(state, { type: 'changeYear', track: song, year: 1960 });
+    expect(state.lastReveal?.activeCorrect).toBe(false);
+    expect(state.lastReveal?.challengerWon).toBe(true);
+    expect(state.teams[0].timeline.map((c) => c.year)).toEqual([1970]);
+    expect(state.teams[1].timeline.map((c) => c.year)).toEqual([1950, 1960]);
+    expect(state.teams[1].coins).toBe(STARTING_COINS); // coin back
+  });
+
+  it('takes the song and the coin from the challenger when the active team turns right', () => {
+    const song = track('1960');
+    let state = run(game(1970, 1950), { type: 'challenge' }, { type: 'reveal', track: song });
+    expect(state.lastReveal?.challengerWon).toBe(true);
+
+    state = run(state, { type: 'changeYear', track: song, year: 1994 });
+    expect(state.lastReveal?.activeCorrect).toBe(true);
+    expect(state.lastReveal?.challengerWon).toBe(false);
+    expect(state.teams[0].timeline.map((c) => c.year)).toEqual([1970, 1994]);
+    expect(state.teams[1].timeline.map((c) => c.year)).toEqual([1950]);
+    expect(state.teams[1].coins).toBe(STARTING_COINS - 1); // challenge lost after all
+  });
+
+  it('leaves the song bet alone, resolved or not', () => {
+    const song = track('1994');
+    const bet = run(game(), { type: 'betSong', team: 0 }, { type: 'reveal', track: song });
+
+    const pending = run(bet, { type: 'changeYear', track: song, year: 1980 });
+    expect(pending.songBetResolved).toBe(false);
+
+    const resolved = run(
+      bet,
+      { type: 'resolveSongBet', correct: true },
+      { type: 'changeYear', track: song, year: 1980 }
+    );
+    expect(resolved.songBetResolved).toBe(true);
+    expect(resolved.teams[0].coins).toBe(STARTING_COINS + 1);
+  });
+
+  it('gives a round without a release year a year to score with', () => {
+    const song = track('');
+    const state = run(game(), { type: 'reveal', track: song }, { type: 'changeYear', track: song, year: 1980 });
+    expect(state.lastReveal?.year).toBe(1980);
+    expect(state.teams[0].timeline.map((c) => c.year)).toEqual([1950, 1980]);
+  });
+
+  it('is a no-op before the reveal, for the same year and for bad input', () => {
+    const song = track('1994');
+    const placing = game();
+    expect(gameReducer(placing, { type: 'changeYear', track: song, year: 1980 })).toBe(placing);
+
+    const revealed = run(placing, { type: 'reveal', track: song });
+    expect(gameReducer(revealed, { type: 'changeYear', track: song, year: 1994 })).toBe(revealed);
+    expect(gameReducer(revealed, { type: 'changeYear', track: song, year: NaN })).toBe(revealed);
+  });
+});
+
 describe('song bet', () => {
   it('correct resolution pays +1, incorrect costs -1', () => {
     const bet = run(game(), { type: 'betSong', team: 0 }, { type: 'reveal', track: track('1994') });
