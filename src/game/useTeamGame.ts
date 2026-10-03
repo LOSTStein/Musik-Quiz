@@ -25,6 +25,7 @@ export const useTeamGame = () => {
     skipTurn: () => dispatch({ type: 'skipTurn' }),
     reveal: (track: Track, originalYear?: number | null) =>
       dispatch({ type: 'reveal', track, originalYear }),
+    changeYear: (track: Track, year: number) => dispatch({ type: 'changeYear', track, year }),
     resolveSongBet: (correct: boolean) => dispatch({ type: 'resolveSongBet', correct }),
     nextRound: () => dispatch({ type: 'nextRound' }),
 

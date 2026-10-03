@@ -10,6 +10,7 @@ import ProgressBar from '../components/ProgressBar';
 import RoundIconButton from '../components/RoundIconButton';
 import { RestartIcon } from '../components/icons';
 import TrackReveal from '../components/TrackReveal';
+import ChangeYear from '../components/game/ChangeYear';
 import RoundResult from '../components/game/RoundResult';
 import SongBetPrompt from '../components/game/SongBetPrompt';
 import TeamActions, { teamActionClass } from '../components/game/TeamActions';
@@ -344,7 +345,12 @@ const GameView: React.FC<GameViewProps> = ({ sourceKind }) => {
 
             {/* Inside the center column so it sits right below the cover,
                 not below the tall timelines */}
-            <TrackReveal track={track} revealed={revealed} originalYear={revealedOriginalYear} />
+            <TrackReveal
+              track={track}
+              revealed={revealed}
+              originalYear={revealedOriginalYear}
+              customYear={gameMode && gameState.lastReveal?.yearChanged ? gameState.lastReveal.year : null}
+            />
 
             {gameMode && gameState.phase === 'placing' && (
               <div className="flex justify-center gap-6 mt-6">
@@ -363,6 +369,11 @@ const GameView: React.FC<GameViewProps> = ({ sourceKind }) => {
                   ↷ Skip to next team
                 </button>
               </div>
+            )}
+
+            {/* Takes the skip row's place once the card is flipped */}
+            {gameMode && gameState.phase === 'revealed' && (
+              <ChangeYear onChange={(year) => game.changeYear(track, year)} />
             )}
           </div>
 

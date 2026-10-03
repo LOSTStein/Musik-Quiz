@@ -36,7 +36,13 @@ export interface GameState {
   songBetResolved: boolean;
   /** Opponent's year challenge: their own blank-card slot. */
   challenge: { challenger: TeamId; index: number } | null;
-  lastReveal: { year: number | null; activeCorrect: boolean; challengerWon: boolean } | null;
+  lastReveal: {
+    year: number | null;
+    activeCorrect: boolean;
+    challengerWon: boolean;
+    /** The players overruled the looked-up year with their own. */
+    yearChanged?: boolean;
+  } | null;
   winner: TeamId | null;
 }
 
@@ -51,6 +57,8 @@ export type GameAction =
   | { type: 'skipTurn' }
   /** originalYear: oldest year of an older release of the same song, if known. */
   | { type: 'reveal'; track: Track; originalYear?: number | null }
+  /** The players know better: re-judge the revealed round with their year. */
+  | { type: 'changeYear'; track: Track; year: number }
   | { type: 'resolveSongBet'; correct: boolean }
   | { type: 'nextRound' };
 
@@ -104,6 +112,58 @@ const insertCard = (timeline: TimelineCard[], index: number, card: TimelineCard)
   card,
   ...timeline.slice(index),
 ];
+
+const removeCard = (timeline: TimelineCard[], index: number): TimelineCard[] => [
+  ...timeline.slice(0, index),
+  ...timeline.slice(index + 1),
+];
+
+/**
+ * Judges both placements against the year: a fitting active placement wins
+ * the card; otherwise a challenger gets the coin back, plus the card if their
+ * own placement fits.
+ */
+const scorePlacements = (
+  state: GameState,
+  track: Track,
+  year: number
+): { teams: GameState['teams']; lastReveal: NonNullable<GameState['lastReveal']> } => {
+  const card: TimelineCard = { track, year };
+  const teams: [TeamState, TeamState] = [...state.teams];
+
+  const active = teams[state.activeTeam];
+  const activeCorrect = fits(active.timeline, state.placementIndex, year);
+
+  if (activeCorrect) {
+    teams[state.activeTeam] = {
+      ...active,
+      timeline: insertCard(active.timeline, state.placementIndex, card),
+    };
+  }
+
+  let challengerWon = false;
+
+  if (state.challenge && !activeCorrect) {
+    // Active team was wrong: the challenger gets the coin back, and wins
+    // the song too if their own placement fits. (If the active team was
+    // right, the challenge coin stays lost — house rule.)
+    const { challenger, index } = state.challenge;
+    const challengerTeam = teams[challenger];
+
+    if (fits(challengerTeam.timeline, index, year)) {
+      challengerWon = true;
+      teams[challenger] = {
+        ...challengerTeam,
+        coins: challengerTeam.coins + 1,
+        timeline: insertCard(challengerTeam.timeline, index, card),
+      };
+    } else {
+      teams[challenger] = { ...challengerTeam, coins: challengerTeam.coins + 1 };
+    }
+  }
+
+  return { teams, lastReveal: { year, activeCorrect, challengerWon } };
+};
 
 /** First slot whose successor is younger — keeps the timeline sorted. */
 const sortedInsertIndex = (timeline: TimelineCard[], year: number): number => {
@@ -289,46 +349,48 @@ export const gameReducer = (state: GameState, action: GameAction): GameState => 
         };
       }
 
-      const card: TimelineCard = { track: action.track, year };
+      return {
+        ...state,
+        ...scorePlacements(state, action.track, year),
+        phase: 'revealed',
+        songBetResolved: state.songBet === null,
+      };
+    }
+
+    case 'changeYear': {
+      // The players overrule the looked-up year: take back what the reveal
+      // handed out, then judge both placements again with their year. The
+      // song bet is about title and artist, so it stays untouched.
+      if (state.phase !== 'revealed' || !state.lastReveal) return state;
+      if (!Number.isInteger(action.year) || action.year === state.lastReveal.year) return state;
+
+      const { activeCorrect, challengerWon } = state.lastReveal;
       const teams: [TeamState, TeamState] = [...state.teams];
 
-      const active = teams[state.activeTeam];
-      const activeCorrect = fits(active.timeline, state.placementIndex, year);
-
       if (activeCorrect) {
+        const active = teams[state.activeTeam];
         teams[state.activeTeam] = {
           ...active,
-          timeline: insertCard(active.timeline, state.placementIndex, card),
+          timeline: removeCard(active.timeline, state.placementIndex),
+        };
+      } else if (state.challenge) {
+        const { challenger, index } = state.challenge;
+        const challengerTeam = teams[challenger];
+        teams[challenger] = {
+          ...challengerTeam,
+          coins: challengerTeam.coins - 1,
+          timeline: challengerWon
+            ? removeCard(challengerTeam.timeline, index)
+            : challengerTeam.timeline,
         };
       }
 
-      let challengerWon = false;
-
-      if (state.challenge && !activeCorrect) {
-        // Active team was wrong: the challenger gets the coin back, and wins
-        // the song too if their own placement fits. (If the active team was
-        // right, the challenge coin stays lost — house rule.)
-        const { challenger, index } = state.challenge;
-        const challengerTeam = teams[challenger];
-
-        if (fits(challengerTeam.timeline, index, year)) {
-          challengerWon = true;
-          teams[challenger] = {
-            ...challengerTeam,
-            coins: challengerTeam.coins + 1,
-            timeline: insertCard(challengerTeam.timeline, index, card),
-          };
-        } else {
-          teams[challenger] = { ...challengerTeam, coins: challengerTeam.coins + 1 };
-        }
-      }
+      const rescored = scorePlacements({ ...state, teams }, action.track, action.year);
 
       return {
         ...state,
-        teams,
-        phase: 'revealed',
-        songBetResolved: state.songBet === null,
-        lastReveal: { year, activeCorrect, challengerWon },
+        teams: rescored.teams,
+        lastReveal: { ...rescored.lastReveal, yearChanged: true },
       };
     }
 

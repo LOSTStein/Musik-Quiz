@@ -22,7 +22,9 @@ const TrackReveal: React.FC<{
   revealed: boolean;
   /** Oldest year of an older release of the same song — the year that scored. */
   originalYear: number | null;
-}> = ({ track, revealed, originalYear }) => {
+  /** A year the players entered themselves — it overrules both of the above. */
+  customYear?: number | null;
+}> = ({ track, revealed, originalYear, customYear = null }) => {
   if (!revealed) {
     return (
       <div className="flex justify-center w-full mt-8">
@@ -47,10 +49,14 @@ const TrackReveal: React.FC<{
           {formatReleaseDate(track.album.release_date)}
         </div>
         {/* The album is a re-release — the original year is the one that scores */}
-        {showOriginalYear && (
-          <div className="text-amber-400 text-xl font-bold mt-1">
-            Original release: {originalYear}
-          </div>
+        {customYear !== null ? (
+          <div className="text-amber-400 text-xl font-bold mt-1">Changed to: {customYear}</div>
+        ) : (
+          showOriginalYear && (
+            <div className="text-amber-400 text-xl font-bold mt-1">
+              Original release: {originalYear}
+            </div>
+          )
         )}
       </div>
 
