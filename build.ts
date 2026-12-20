@@ -12,6 +12,8 @@ const result = await Bun.build({
   target: 'browser',
   minify: true,
   sourcemap: 'linked',
+  // Absolute asset URLs, so deep links like /playlist/:id load the bundle
+  publicPath: '/',
   // Inline public env vars (see src/config.ts) into the bundle
   env: 'BUN_PUBLIC_*',
   define: {
