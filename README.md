@@ -1,46 +1,69 @@
-# Getting Started with Create React App
+# Musik Quiz
 
-This project was bootstrapped with [Create React App](https://github.com/facebook/create-react-app).
+A music timeline guessing game in the browser, played with your own Spotify library.
+A hidden song plays, and you guess where its release year fits on your timeline.
 
-## Available Scripts
+> **Disclaimer:** Personal hobby and learning project. Not affiliated with, endorsed by,
+> or sponsored by Spotify or Jumbo (makers of the board game *Hitster*). All music and
+> metadata come from Spotify via your own account.
 
-In the project directory, you can run:
+## Features
 
-### `npm start`
+- Play from any playlist, album or your Liked Songs, with no repeats within a session
+- Hidden cover and title, revealed with a card flip
+- Original release year lookup, so remasters and re-releases score with the right year
+- Optional two-team game mode: timelines, coins, song bets, bonus cards, first to 10 wins
+- Playback via the in-browser Spotify player, any other Spotify Connect device, or a 30-second preview as fallback (works on Safari)
 
-Runs the app in the development mode.\
-Open [http://localhost:3000](http://localhost:3000) to view it in the browser.
+## Requirements
 
-The page will reload if you make edits.\
-You will also see any lint errors in the console.
+- [Bun](https://bun.sh) 1.2 or newer
+- A Spotify account (**Premium** is needed for full-song playback)
+- Your own Spotify app in the [Spotify Developer Dashboard](https://developer.spotify.com/dashboard)
 
-### `npm test`
+## Setup
 
-Launches the test runner in the interactive watch mode.\
-See the section about [running tests](https://facebook.github.io/create-react-app/docs/running-tests) for more information.
+### 1. Create a Spotify app
 
-### `npm run build`
+1. In the Developer Dashboard, click **Create app**.
+2. Add the redirect URI `http://127.0.0.1:3000/callback` (use `127.0.0.1`, **not** `localhost`).
+3. Select **Web API** and **Web Playback SDK**.
+4. Copy the **Client ID**. No client secret is needed (the app uses the PKCE flow).
+5. While the app is in development mode, only Spotify accounts you add under
+   **User Management** can log in.
 
-Builds the app for production to the `build` folder.\
-It correctly bundles React in production mode and optimizes the build for the best performance.
+### 2. Configure and run
 
-The build is minified and the filenames include the hashes.\
-Your app is ready to be deployed!
+```bash
+git clone https://github.com/LOSTStein/Musik-Quiz.git
+cd Musik-Quiz
+bun install
+cp .env.example .env   # then set BUN_PUBLIC_SPOTIFY_CLIENT_ID
+bun start
+```
 
-See the section about [deployment](https://facebook.github.io/create-react-app/docs/deployment) for more information.
+Open **http://127.0.0.1:3000**.
 
-### `npm run eject`
+## Scripts
 
-**Note: this is a one-way operation. Once you `eject`, you can’t go back!**
+| Command             | Description                                   |
+| ------------------- | --------------------------------------------- |
+| `bun start`         | Dev server with hot reload on 127.0.0.1:3000  |
+| `bun run build`     | Production build into `build/`                |
+| `bun test`          | Run the test suite                            |
+| `bun run typecheck` | Type-check with `tsc`                         |
 
-If you aren’t satisfied with the build tool and configuration choices, you can `eject` at any time. This command will remove the single build dependency from your project.
+## Deployment
 
-Instead, it will copy all the configuration files and the transitive dependencies (webpack, Babel, ESLint, etc) right into your project so you have full control over them. All of the commands except `eject` will still work, but they will point to the copied scripts so you can tweak them. At this point you’re on your own.
+`bun run build` produces a static site in `build/`. Host it anywhere that serves
+`index.html` for all paths (SPA fallback), and register
+`https://<your-domain>/callback` as an additional redirect URI in your Spotify app.
 
-You don’t have to ever use `eject`. The curated feature set is suitable for small and middle deployments, and you shouldn’t feel obligated to use this feature. However we understand that this tool wouldn’t be useful if you couldn’t customize it when you are ready for it.
+## Tech stack
 
-## Learn More
+React 18, TypeScript, Tailwind CSS v4, Bun (dev server, bundler, test runner),
+Spotify Web API and Web Playback SDK.
 
-You can learn more in the [Create React App documentation](https://facebook.github.io/create-react-app/docs/getting-started).
+## License
 
-To learn React, check out the [React documentation](https://reactjs.org/).
+[MIT](LICENSE)
