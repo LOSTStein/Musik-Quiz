@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { Navigate, Link } from 'react-router-dom';
 import { loginWithSpotify } from '../services/auth';
 import { useAuth } from '../context/AuthContext';
+import { SPOTIFY_CLIENT_ID } from '../config';
 
 const Login: React.FC = () => {
   const { isAuthenticated, loading } = useAuth();
@@ -21,7 +22,16 @@ const Login: React.FC = () => {
         <h1 className="text-4xl font-bold mb-5">Hitster-Online</h1>
         <p className="text-lg opacity-80 mb-8">Test your music knowledge with hidden tracks from your playlists</p>
         
-        {!consentGiven ? (
+        {!SPOTIFY_CLIENT_ID ? (
+          <div className="bg-red-900/40 border border-red-500/50 rounded-lg p-6 text-left text-sm">
+            <h2 className="text-lg font-semibold mb-2 text-red-300">Spotify Client ID missing</h2>
+            <p className="mb-2">
+              Create a <code>.env</code> file in the project root with your own Spotify app's client ID:
+            </p>
+            <pre className="bg-black/60 rounded-sm p-2 mb-2 overflow-x-auto">BUN_PUBLIC_SPOTIFY_CLIENT_ID=your_client_id</pre>
+            <p>Then restart the dev server. See the README for setup details.</p>
+          </div>
+        ) : !consentGiven ? (
           <div className="consent-screen">
             <div className="bg-gray-800 rounded-lg p-6 mb-6 text-left">
               <h2 className="text-xl font-semibold mb-4 text-center text-[#18d860]">Privacy Notice</h2>

@@ -3,8 +3,9 @@
 // doesn't exist. Give those an empty env so they fall through to the defaults.
 (globalThis as { process?: unknown }).process ??= { env: {} };
 
-export const SPOTIFY_CLIENT_ID =
-  process.env.BUN_PUBLIC_SPOTIFY_CLIENT_ID ?? '19dbeb5d49504870a620a5f93c3c58f0';
+// Client ID of your own Spotify app (see README). Not a secret under PKCE, but
+// every deployment should use its own app, so there is deliberately no default.
+export const SPOTIFY_CLIENT_ID = process.env.BUN_PUBLIC_SPOTIFY_CLIENT_ID ?? '';
 
 // Must exactly match a redirect URI registered in the Spotify developer
 // dashboard. Derived from the current origin (canonicalized to 127.0.0.1 in
