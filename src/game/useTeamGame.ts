@@ -2,20 +2,23 @@ import { useReducer } from 'react';
 import { Track } from '../types/spotify';
 import {
   BUY_CARD_COST,
+  GameSettings,
+  GameState,
   TeamId,
   gameReducer,
   initGame,
   otherTeam,
   randomTimelineYear,
+  spendableCoins,
 } from './gameReducer';
 
-/** Typed action facade over the pure game reducer. */
-export const useTeamGame = () => {
-  const [state, dispatch] = useReducer(gameReducer, undefined, initGame);
+/** Typed action facade over the pure game reducer; can resume a saved game. */
+export const useTeamGame = (savedState?: GameState) => {
+  const [state, dispatch] = useReducer(gameReducer, savedState, (saved) => saved ?? initGame());
 
   return {
     state,
-    startGame: () => dispatch({ type: 'startGame' }),
+    startGame: (settings?: GameSettings) => dispatch({ type: 'startGame', settings }),
     moveCard: (team: TeamId, dir: -1 | 1) => dispatch({ type: 'moveCard', team, dir }),
     moveCardTo: (team: TeamId, index: number) => dispatch({ type: 'moveCardTo', team, index }),
     betSong: (team: TeamId) => dispatch({ type: 'betSong', team }),
@@ -39,6 +42,6 @@ export const useTeamGame = () => {
       state.challenge === null &&
       state.teams[otherTeam(state.activeTeam)].coins >= 1,
     canBuyCard: (team: TeamId) =>
-      state.phase === 'placing' && state.teams[team].coins >= BUY_CARD_COST,
+      state.phase === 'placing' && spendableCoins(state, team) >= BUY_CARD_COST,
   };
 };

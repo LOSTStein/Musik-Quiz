@@ -31,12 +31,27 @@ describe('normalizeTitle', () => {
   it.each([
     ['Song (Live)', 'song (live)'],
     ['Song - Live', 'song - live'],
-    ['Song - Radio Edit', 'song - radio edit'],
     ['Song (Acoustic)', 'song (acoustic)'],
-    ['Song - Single Version', 'song - single version'],
-    ['Song - Mono Version', 'song - mono version'],
+    ['Song - Club Remix', 'song - club remix'],
   ])('keeps distinct-recording variants: %j', (name, expected) => {
     expect(normalizeTitle(name)).toBe(expected);
+  });
+
+  it.each([
+    'Song - Radio Edit',
+    'Song (Radio Edit)',
+    'Song - Single Version',
+    'Song - Album Version',
+    'Song - Mono Version',
+    'Song (feat. Someone)',
+    'Song [ft. Someone] - Radio Edit',
+    'Song (feat. Someone) - 2011 Remaster',
+  ])('strips cut and featuring suffixes from %j', (name) => {
+    expect(normalizeTitle(name)).toBe('song');
+  });
+
+  it('keeps a title that only looks like a suffix', () => {
+    expect(normalizeTitle('Radio Edit')).toBe('radio edit');
   });
 
   it('does not strip "remaster" mid-title', () => {
@@ -77,7 +92,7 @@ describe('earliestMatchingYear', () => {
   it('ignores candidates with a different normalized title', () => {
     const result = earliestMatchingYear(track('Bohemian Rhapsody'), [
       candidate('Bohemian Rhapsody (Live)', '1979'),
-      candidate('Bohemian Rhapsody - Radio Edit', '1975'),
+      candidate('Bohemian Rhapsody - Club Remix', '1975'),
     ]);
     expect(result).toBeNull();
   });

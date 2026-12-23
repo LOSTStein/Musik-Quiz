@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import Button from '../components/Button';
 import ErrorScreen from '../components/ErrorScreen';
@@ -11,12 +11,21 @@ import RoundIconButton from '../components/RoundIconButton';
 import { RestartIcon } from '../components/icons';
 import TrackReveal from '../components/TrackReveal';
 import ChangeYear from '../components/game/ChangeYear';
+import GameSetup from '../components/game/GameSetup';
 import RoundResult from '../components/game/RoundResult';
 import SongBetPrompt from '../components/game/SongBetPrompt';
 import TeamActions, { teamActionClass } from '../components/game/TeamActions';
 import Timeline from '../components/game/Timeline';
 import VictoryScreen from '../components/game/VictoryScreen';
-import { BUY_CARD_COST, TeamId, WINNING_CARDS, scoreCount } from '../game/gameReducer';
+import { BUY_CARD_COST, GameSettings, TeamId, hasWinner, scoreCount } from '../game/gameReducer';
+import {
+  clearGame,
+  getSourceKey,
+  loadGame,
+  loadSettings,
+  saveGame,
+  saveSettings,
+} from '../game/gameStorage';
 import { useTeamGame } from '../game/useTeamGame';
 import { useOriginalYear } from '../hooks/useOriginalYear';
 import { useRandomTrack } from '../hooks/useRandomTrack';
@@ -27,17 +36,25 @@ interface GameViewProps {
   sourceKind: TrackSource['kind'];
 }
 
-/** The guessing game itself — one page for playlists, albums and Liked Songs. */
+/** One page for playlists, albums and Liked Songs; every deck gets its own board. */
 const GameView: React.FC<GameViewProps> = ({ sourceKind }) => {
   const { id } = useParams<{ id: string }>();
+  const source: TrackSource =
+    sourceKind === 'liked' ? { kind: 'liked' } : { kind: sourceKind, id: id ?? '' };
+
+  return <GameBoard key={getSourceKey(source)} source={source} />;
+};
+
+/** The guessing game itself. */
+const GameBoard: React.FC<{ source: TrackSource }> = ({ source }) => {
   const navigate = useNavigate();
+  const sourceKey = getSourceKey(source);
 
-  const source = useMemo<TrackSource>(
-    () => (sourceKind === 'liked' ? { kind: 'liked' } : { kind: sourceKind, id: id ?? '' }),
-    [sourceKind, id]
-  );
+  // An unfinished team game of this deck continues where it was left
+  const [saved] = useState(() => loadGame(sourceKey));
 
-  const { collectionName, track, loading, error, exhausted, nextTrack } = useRandomTrack(source);
+  const { collectionName, track, playedIds, loading, error, exhausted, nextTrack, retry } =
+    useRandomTrack(source, saved ?? undefined);
   const {
     playing,
     paused,
@@ -52,47 +69,91 @@ const GameView: React.FC<GameViewProps> = ({ sourceKind }) => {
     restart,
     stop,
   } = useSpotifyPlayer(track);
-  const [revealed, setRevealed] = useState<boolean>(false);
+  const [revealed, setRevealed] = useState<boolean>(saved?.revealed ?? false);
+  // The card was clicked while the year lookup was still running
+  const [revealRequested, setRevealRequested] = useState<boolean>(false);
 
   // Frozen at flip time so the reveal panel and the scoring always agree,
-  // even if the lookup resolves after the card was flipped
-  const originalYear = useOriginalYear(track);
-  const [revealedOriginalYear, setRevealedOriginalYear] = useState<number | null>(null);
+  // even if a timed-out lookup is repeated after a page reload
+  const { year: originalYear, pending: yearPending } = useOriginalYear(track);
+  const [revealedOriginalYear, setRevealedOriginalYear] = useState<number | null>(
+    saved?.revealedOriginalYear ?? null
+  );
 
   const hideReveal = () => {
     setRevealed(false);
+    setRevealRequested(false);
     setRevealedOriginalYear(null);
   };
 
-  const [gameMode, setGameMode] = useState<boolean>(false);
-  const game = useTeamGame();
+  const [gameMode, setGameMode] = useState<boolean>(saved !== null);
+  const [showSetup, setShowSetup] = useState<boolean>(false);
+  const game = useTeamGame(saved?.state);
   const { state: gameState } = game;
+
+  // Keep the running game in the browser, so a reload doesn't end it. While
+  // the next song loads there is no track — the resumed game then draws one.
+  useEffect(() => {
+    if (!gameMode) return;
+    // Resuming: don't overwrite the saved round before its song is back (or
+    // when loading it failed)
+    if (!track && gameState === saved?.state) return;
+    saveGame(sourceKey, { state: gameState, track, revealed, revealedOriginalYear, playedIds });
+  }, [gameMode, gameState, track, revealed, revealedOriginalYear, playedIds, sourceKey, saved]);
+
+  const leaveGameMode = () => {
+    setGameMode(false);
+    clearGame();
+  };
 
   const toggleGameMode = () => {
     if (gameMode) {
-      if (window.confirm('End the current game?')) setGameMode(false);
+      if (window.confirm('End the current game?')) leaveGameMode();
     } else {
-      game.startGame();
-      // Flip the current card back so round 1 starts unrevealed (an already
-      // known song costs nothing: the first placement is always correct).
-      hideReveal();
-      setGameMode(true);
+      setShowSetup(true);
     }
   };
 
-  const handleReveal = () => {
-    if (!revealed) {
-      setRevealedOriginalYear(originalYear);
-      if (gameMode && track) game.reveal(track, originalYear);
+  const handleStartGame = async (settings: GameSettings) => {
+    saveSettings(settings);
+    setShowSetup(false);
+    game.startGame(settings);
+    setGameMode(true);
+
+    // An already revealed song would be a gift for the first team
+    const songKnown = revealed;
+    hideReveal();
+    if (songKnown) {
+      await stop();
+      await nextTrack();
     }
+  };
+
+  const { reveal: revealInGame } = game;
+  const reveal = () => {
+    setRevealRequested(false);
+    setRevealedOriginalYear(originalYear);
+    if (gameMode && track) revealInGame(track, originalYear);
     setRevealed(true);
   };
 
+  // Flipping before the lookup has answered would score the album year, which
+  // is wrong for compilations — so the flip waits for the answer.
+  const handleReveal = () => {
+    if (revealed || revealRequested) return;
+    if (yearPending) setRevealRequested(true);
+    else reveal();
+  };
+
+  useEffect(() => {
+    if (revealRequested && !yearPending) reveal();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [revealRequested, yearPending]);
+
   const handleNextTrack = async () => {
     if (gameMode) {
-      const someoneWon = gameState.teams.some((team) => scoreCount(team) >= WINNING_CARDS);
       game.nextRound();
-      if (someoneWon) return; // VictoryScreen takes over — don't burn a track
+      if (hasWinner(gameState)) return; // VictoryScreen takes over — don't burn a track
     }
 
     hideReveal();
@@ -167,12 +228,13 @@ const GameView: React.FC<GameViewProps> = ({ sourceKind }) => {
           className={`${teamActionClass} mb-4`}
           onClick={() => game.buyCard(teamId)}
           disabled={!game.canBuyCard(teamId)}
-          title={`Buy a random year card for ${BUY_CARD_COST} coins — it counts toward your ten cards`}
+          title={`Buy a random year card for ${BUY_CARD_COST} coins — it counts toward the cards you need to win`}
         >
           💳 Buy card ({BUY_CARD_COST}🪙)
         </button>
         <Timeline
           team={gameState.teams[teamId]}
+          winningCards={gameState.winningCards}
           isActive={gameState.activeTeam === teamId}
           side={teamId === 0 ? 'left' : 'right'}
           blankAt={blankAt}
@@ -192,7 +254,7 @@ const GameView: React.FC<GameViewProps> = ({ sourceKind }) => {
   };
 
   if (loading) {
-    return <LoadingScreen message={`Loading ${sourceKind === 'liked' ? 'Liked Songs' : sourceKind}...`} />;
+    return <LoadingScreen message={`Loading ${source.kind === 'liked' ? 'Liked Songs' : source.kind}...`} />;
   }
 
   if (exhausted) {
@@ -206,7 +268,7 @@ const GameView: React.FC<GameViewProps> = ({ sourceKind }) => {
           winner={winner}
           deckExhausted
           onExit={() => {
-            setGameMode(false);
+            leaveGameMode();
             navigate('/home');
           }}
         />
@@ -228,8 +290,10 @@ const GameView: React.FC<GameViewProps> = ({ sourceKind }) => {
       <ErrorScreen
         title="Failed to load content"
         message={error}
-        actionLabel="Back to Home"
-        onAction={() => navigate('/home')}
+        actionLabel="Try again"
+        onAction={retry}
+        secondaryLabel="Back to Home"
+        onSecondary={() => navigate('/home')}
       />
     );
   }
@@ -266,6 +330,7 @@ const GameView: React.FC<GameViewProps> = ({ sourceKind }) => {
             <HiddenCover
               key={track.id}
               revealed={revealed}
+              waiting={revealRequested}
               coverUrl={track.album.images[0]?.url}
               onReveal={handleReveal}
               sizeClassName={
@@ -386,12 +451,20 @@ const GameView: React.FC<GameViewProps> = ({ sourceKind }) => {
         </div>
       </main>
 
+      {showSetup && (
+        <GameSetup
+          initial={loadSettings()}
+          onStart={handleStartGame}
+          onCancel={() => setShowSetup(false)}
+        />
+      )}
+
       {gameMode && gameState.phase === 'gameover' && (
         <VictoryScreen
           teams={gameState.teams}
           winner={gameState.winner}
           onNewGame={handleNewGame}
-          onExit={() => setGameMode(false)}
+          onExit={leaveGameMode}
         />
       )}
     </div>

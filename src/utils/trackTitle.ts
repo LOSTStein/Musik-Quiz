@@ -2,23 +2,32 @@ import { Track } from '../types/spotify';
 import { parseReleaseYearNumber } from './date';
 
 // Spotify decorates re-releases with remaster suffixes: "Song - 2011 Remaster",
-// "Song (Remastered 2003)", "Song - Mono / Remastered". Live/Acoustic/Radio
-// Edit are NOT stripped — those are different recordings, not re-releases of
-// the same one.
+// "Song (Remastered 2003)", "Song - Mono / Remastered".
 const DASH_REMASTER =
   /\s*[-–—]\s*(?:mono\s*\/\s*|stereo\s*\/\s*)?(?:\d{4}\s+)?remaster(?:ed)?(?:\s+\d{4})?(?:\s+version)?\s*$/i;
 const PAREN_REMASTER =
   /\s*[([]\s*(?:mono\s*\/\s*|stereo\s*\/\s*)?(?:\d{4}\s+)?remaster(?:ed)?(?:\s+\d{4})?(?:\s+version)?\s*[)\]]\s*$/i;
 
+// Cuts of the same recording: "Song - Radio Edit", "Song (Single Version)".
+// Live/Acoustic/Remix are NOT stripped — those are different recordings.
+const CUT = '(?:(?:radio|single|album)\\s+(?:edit|version|mix)|(?:mono|stereo)(?:\\s+(?:version|mix))?)';
+const DASH_CUT = new RegExp(`\\s*[-–—]\\s*${CUT}\\s*$`, 'i');
+const PAREN_CUT = new RegExp(`\\s*[([]\\s*${CUT}\\s*[)\\]]\\s*$`, 'i');
+// "Song (feat. X)" — some releases credit the guest in the title, others don't
+const PAREN_FEAT = /\s*[([]\s*(?:feat|ft|featuring)\b[^)\]]*[)\]]/i;
+
 /**
- * Comparison key for "same song": lowercased, whitespace collapsed, remaster
- * suffixes stripped (repeatedly — suffixes stack: "… - Remastered 2011 - Remaster").
+ * Comparison key for "same song": lowercased, whitespace collapsed, remaster,
+ * cut and featuring suffixes stripped (repeatedly — suffixes stack: "… - Remastered 2011 - Remaster").
  */
 export const normalizeTitle = (name: string): string => {
   let title = name;
 
   for (;;) {
-    const stripped = title.replace(DASH_REMASTER, '').replace(PAREN_REMASTER, '');
+    const stripped = [DASH_REMASTER, PAREN_REMASTER, DASH_CUT, PAREN_CUT, PAREN_FEAT].reduce(
+      (result, pattern) => result.replace(pattern, ''),
+      title
+    );
     if (stripped === title) break;
     title = stripped;
   }

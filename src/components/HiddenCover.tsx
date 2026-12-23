@@ -3,6 +3,8 @@ import HiddenCoverImage from '../pic/hidden-cover.png';
 
 interface HiddenCoverProps {
   revealed: boolean;
+  /** Clicked, but the release year is still being looked up. */
+  waiting?: boolean;
   coverUrl?: string;
   onReveal: () => void;
   /** Card dimensions; game mode uses a smaller card to fit the board. */
@@ -20,6 +22,7 @@ interface HiddenCoverProps {
  */
 const HiddenCover: React.FC<HiddenCoverProps> = ({
   revealed,
+  waiting = false,
   coverUrl,
   onReveal,
   sizeClassName = 'w-80 h-80',
@@ -77,7 +80,9 @@ const HiddenCover: React.FC<HiddenCoverProps> = ({
               className="w-full h-full object-cover rounded-lg shadow-lg"
             />
             <div className="absolute inset-0 flex items-center justify-center bg-black/50 rounded-lg">
-              <span className="text-white text-lg font-medium">Click to reveal</span>
+              <span className="text-white text-lg font-medium">
+                {waiting ? 'Checking the year…' : 'Click to reveal'}
+              </span>
             </div>
           </div>
 

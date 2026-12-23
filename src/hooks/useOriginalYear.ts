@@ -2,30 +2,47 @@ import { useEffect, useState } from 'react';
 import { findOriginalReleaseYear } from '../services/spotifyApi';
 import { Track } from '../types/spotify';
 
+// A slow or hanging search must not block the reveal forever
+const MAX_LOOKUP_MS = 5000;
+
 /**
  * Oldest known release year of an older version of the current track (same
- * title + artist), fetched once per track. Null while loading or when no
- * older version exists — callers fall back to the album year.
+ * title + artist), fetched once per track. `year` is null while loading or
+ * when no older version exists — callers fall back to the album year.
+ * `pending` tells the two apart, so the reveal can wait for the answer.
  */
-export const useOriginalYear = (track: Track | null): number | null => {
-  const [originalYear, setOriginalYear] = useState<number | null>(null);
+export const useOriginalYear = (track: Track | null): { year: number | null; pending: boolean } => {
+  // Tied to its track: right after a track change the old answer must not count
+  const [result, setResult] = useState<{ track: Track; year: number | null } | null>(null);
 
   useEffect(() => {
-    setOriginalYear(null);
     if (!track) return;
 
-    let cancelled = false;
     const controller = new AbortController();
+    let done = false;
 
-    findOriginalReleaseYear(track, controller.signal).then((year) => {
-      if (!cancelled) setOriginalYear(year);
-    });
+    const finish = (year: number | null) => {
+      if (done) return;
+      done = true;
+      clearTimeout(timer);
+      setResult({ track, year });
+    };
+
+    const timer = setTimeout(() => {
+      finish(null);
+      controller.abort();
+    }, MAX_LOOKUP_MS);
+
+    findOriginalReleaseYear(track, controller.signal).then(finish);
 
     return () => {
-      cancelled = true;
+      done = true;
+      clearTimeout(timer);
       controller.abort();
     };
   }, [track]);
 
-  return originalYear;
+  const current = result !== null && result.track === track ? result : null;
+
+  return { year: current?.year ?? null, pending: track !== null && current === null };
 };

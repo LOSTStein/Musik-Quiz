@@ -1,8 +1,8 @@
 import { Track } from '../types/spotify';
 import { getReleaseYear } from '../utils/date';
 
-// House rules (see HowToPlay): first team with 10 timeline cards wins,
-// everyone starts with 2 coins.
+// House rules (see HowToPlay): first team with 10 timeline cards wins (the
+// default — adjustable per game), everyone starts with 2 coins.
 export const WINNING_CARDS = 10;
 export const STARTING_COINS = 2;
 export const BUY_CARD_COST = 3;
@@ -14,6 +14,17 @@ export interface TimelineCard {
   /** undefined = a won song. Anchors don't score; bonus cards do. */
   kind?: 'anchor' | 'bonus';
 }
+
+/** What the players choose before a game starts. */
+export interface GameSettings {
+  teamNames: [string, string];
+  winningCards: number;
+}
+
+export const DEFAULT_SETTINGS: GameSettings = {
+  teamNames: ['Team 1', 'Team 2'],
+  winningCards: WINNING_CARDS,
+};
 
 export interface TeamState {
   name: string;
@@ -27,6 +38,8 @@ export type GamePhase = 'placing' | 'revealed' | 'gameover';
 
 export interface GameState {
   teams: [TeamState, TeamState];
+  /** Scoring cards needed to win this game. */
+  winningCards: number;
   activeTeam: TeamId;
   phase: GamePhase;
   /** Active team's chosen slot for the blank card: 0..timeline.length. */
@@ -47,7 +60,8 @@ export interface GameState {
 }
 
 export type GameAction =
-  | { type: 'startGame' }
+  /** Without settings (rematch) the current names and card goal are kept. */
+  | { type: 'startGame'; settings?: GameSettings }
   | { type: 'moveCard'; team: TeamId; dir: -1 | 1 }
   | { type: 'moveCardTo'; team: TeamId; index: number }
   | { type: 'betSong'; team: TeamId }
@@ -68,6 +82,14 @@ export const otherTeam = (team: TeamId): TeamId => (team === 0 ? 1 : 0);
 export const scoreCount = (team: TeamState): number =>
   team.timeline.filter((card) => card.kind !== 'anchor').length;
 
+/** True once a team has reached the card goal — the game ends after this round. */
+export const hasWinner = (state: GameState): boolean =>
+  state.teams.some((team) => scoreCount(team) >= state.winningCards);
+
+/** Coins a team can still spend: an open song bet keeps its coin reserved. */
+export const spendableCoins = (state: GameState, team: TeamId): number =>
+  state.teams[team].coins - (state.songBet === team && !state.songBetResolved ? 1 : 0);
+
 // 1970 through the current year — the range most deck songs come from, so
 // anchor and bonus years land amid the action
 const MIN_RANDOM_YEAR = 1970;
@@ -78,20 +100,22 @@ export const randomTimelineYear = (): number => {
 };
 
 export const initGame = (
-  anchors: [number, number] = [randomTimelineYear(), randomTimelineYear()]
+  anchors: [number, number] = [randomTimelineYear(), randomTimelineYear()],
+  settings: GameSettings = DEFAULT_SETTINGS
 ): GameState => ({
   teams: [
     {
-      name: 'Team 1',
+      name: settings.teamNames[0],
       coins: STARTING_COINS,
       timeline: [{ track: null, year: anchors[0], kind: 'anchor' }],
     },
     {
-      name: 'Team 2',
+      name: settings.teamNames[1],
       coins: STARTING_COINS,
       timeline: [{ track: null, year: anchors[1], kind: 'anchor' }],
     },
   ],
+  winningCards: settings.winningCards,
   activeTeam: 0,
   phase: 'placing',
   placementIndex: 1,
@@ -181,7 +205,13 @@ const parseYear = (track: Track): number | null => {
 export const gameReducer = (state: GameState, action: GameAction): GameState => {
   switch (action.type) {
     case 'startGame':
-      return initGame();
+      return initGame(
+        undefined,
+        action.settings ?? {
+          teamNames: [state.teams[0].name, state.teams[1].name],
+          winningCards: state.winningCards,
+        }
+      );
 
     case 'moveCard': {
       if (state.phase !== 'placing') return state;
@@ -247,7 +277,7 @@ export const gameReducer = (state: GameState, action: GameAction): GameState => 
 
     case 'buyCard': {
       if (state.phase !== 'placing') return state;
-      if (state.teams[action.team].coins < BUY_CARD_COST) return state;
+      if (spendableCoins(state, action.team) < BUY_CARD_COST) return state;
 
       const team = state.teams[action.team];
       const index = sortedInsertIndex(team.timeline, action.year);
@@ -409,10 +439,16 @@ export const gameReducer = (state: GameState, action: GameAction): GameState => 
     case 'nextRound': {
       if (state.phase !== 'revealed' || !state.songBetResolved) return state;
 
-      const winner = state.teams.findIndex((team) => scoreCount(team) >= WINNING_CARDS);
+      if (hasWinner(state)) {
+        // Both teams can cross the line in one round (a win plus a bought
+        // card): more cards win, and a tie goes to the team whose turn it was.
+        const other = otherTeam(state.activeTeam);
+        const winner =
+          scoreCount(state.teams[other]) > scoreCount(state.teams[state.activeTeam])
+            ? other
+            : state.activeTeam;
 
-      if (winner !== -1) {
-        return { ...state, phase: 'gameover', winner: winner as TeamId };
+        return { ...state, phase: 'gameover', winner };
       }
 
       const nextTeam = otherTeam(state.activeTeam);

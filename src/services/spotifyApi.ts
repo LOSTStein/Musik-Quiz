@@ -138,8 +138,29 @@ export const getSavedTracksCount = async (): Promise<number> =>
 // user-created results are collected.
 // ---------------------------------------------------------------------------
 
-const SEARCH_PAGE_SIZE = 50;
 const SEARCH_MAX_PAGES = 3;
+const SEARCH_REDUCED_PAGE_SIZE = 10;
+// Starts at the classic maximum. Spotify caps some apps at 10 results per
+// request and answers 400 above that — then the smaller size sticks.
+let searchPageSize = 50;
+
+const search = async (params: Record<string, string | number>, signal?: AbortSignal) => {
+  const limit = searchPageSize;
+
+  try {
+    return await api.get('/search', { params: { ...params, limit }, signal });
+  } catch (error) {
+    const tooLarge = axios.isAxiosError(error) && error.response?.status === 400;
+    if (!tooLarge || limit <= SEARCH_REDUCED_PAGE_SIZE) throw error;
+
+    const response = await api.get('/search', {
+      params: { ...params, limit: SEARCH_REDUCED_PAGE_SIZE },
+      signal,
+    });
+    searchPageSize = SEARCH_REDUCED_PAGE_SIZE;
+    return response;
+  }
+};
 
 const searchPaged = async <T>(
   type: 'playlist' | 'album',
@@ -149,12 +170,11 @@ const searchPaged = async <T>(
   signal?: AbortSignal
 ): Promise<T[]> => {
   const collected: T[] = [];
+  let offset = 0;
 
   for (let page = 0; page < SEARCH_MAX_PAGES && collected.length < wanted; page++) {
-    const response = await api.get('/search', {
-      params: { q: query, type, limit: SEARCH_PAGE_SIZE, offset: page * SEARCH_PAGE_SIZE },
-      signal,
-    });
+    const response = await search({ q: query, type, offset }, signal);
+    offset += searchPageSize;
 
     const paging = response.data[key];
     const items: (T | null)[] = paging?.items ?? [];
@@ -189,10 +209,7 @@ export const findOriginalReleaseYear = async (
   const query = `track:"${title.replace(/"/g, '')}" artist:"${artist.replace(/"/g, '')}"`;
 
   try {
-    const response = await api.get('/search', {
-      params: { q: query, type: 'track', limit: 50, market: 'from_token' },
-      signal,
-    });
+    const response = await search({ q: query, type: 'track', market: 'from_token' }, signal);
 
     const items: (VersionCandidate | null)[] = response.data.tracks?.items ?? [];
 
@@ -224,19 +241,28 @@ const shuffle = <T>(items: T[]): T[] => {
   return result;
 };
 
+/** Runs the loader once and shares its result; a failure is not cached, so a retry works. */
+const cacheUnlessFailed = <T>(load: () => Promise<T>): (() => Promise<T>) => {
+  let promise: Promise<T> | null = null;
+
+  return () =>
+    (promise ??= load().catch((error) => {
+      promise = null;
+      throw error;
+    }));
+};
+
 /**
  * Loads the tracks once, shuffles them, and deals them out one by one, so no
  * track repeats within one client (= one game session). Returns null once
  * every track has been played.
  */
-const createShuffleBag = (loadTracks: () => Promise<Track[]>) => {
-  let bagPromise: Promise<Track[]> | null = null;
+const createShuffleBag = (loadTracks: () => Promise<Track[]>, playedIds: ReadonlySet<string>) => {
+  const getBag = cacheUnlessFailed(async () =>
+    shuffle((await loadTracks()).filter((track) => !playedIds.has(track.id)))
+  );
 
-  return async (): Promise<Track | null> => {
-    bagPromise ??= loadTracks().then(shuffle);
-    const bag = await bagPromise;
-    return bag.pop() ?? null;
-  };
+  return async (): Promise<Track | null> => (await getBag()).pop() ?? null;
 };
 
 // market=from_token makes Spotify apply track relinking: playlist entries
@@ -264,29 +290,31 @@ const MAX_DRAW_ATTEMPTS = 25;
  * huge) library upfront, shuffle a deck of *offsets* and fetch one track per
  * round. Full-library coverage, no repeats, no request burst on page entry.
  */
-const createLikedSongsSampler = () => {
-  let deckPromise: Promise<number[]> | null = null;
-
-  const getDeck = () =>
-    (deckPromise ??= getSavedTracksCount().then((total) =>
-      shuffle(Array.from({ length: total }, (_, index) => index))
-    ));
+const createLikedSongsSampler = (playedIds: ReadonlySet<string>) => {
+  const getDeck = cacheUnlessFailed(async () =>
+    shuffle(Array.from({ length: await getSavedTracksCount() }, (_, index) => index))
+  );
 
   return async (): Promise<Track | null> => {
     const deck = await getDeck();
 
-    for (let attempt = 0; deck.length > 0; attempt++) {
+    for (let attempt = 0; deck.length > 0; ) {
       if (attempt >= MAX_DRAW_ATTEMPTS) {
         throw new Error('Could not find a playable track in your Liked Songs.');
       }
 
       const offset = deck.pop()!;
-      const response = await api.get('/me/tracks', {
-        params: { limit: 1, offset, market: 'from_token' },
-      });
+      const response = await api
+        .get('/me/tracks', { params: { limit: 1, offset, market: 'from_token' } })
+        .catch((error) => {
+          deck.push(offset); // not heard yet — keep the song for a retry
+          throw error;
+        });
       const track = response.data.items?.[0]?.track;
 
+      if (track && playedIds.has(track.id)) continue; // heard before the reload
       if (isPlayable(track)) return track;
+      attempt++;
     }
 
     return null; // every liked song has been played
@@ -317,29 +345,32 @@ export interface TrackSourceClient {
 
 /**
  * Strategy factory: one uniform interface for every place tracks can come
- * from. New sources (e.g. artist top tracks) only need a new case here.
+ * from. playedIds are left out of the deck (songs heard before a page reload).
+ * New sources (e.g. artist top tracks) only need a new case here.
  */
-export const createTrackSourceClient = (source: TrackSource): TrackSourceClient => {
+export const createTrackSourceClient = (
+  source: TrackSource,
+  playedIds: ReadonlySet<string> = new Set()
+): TrackSourceClient => {
   switch (source.kind) {
     case 'playlist':
       return {
         getName: async () => (await getPlaylistDetails(source.id)).name,
-        getRandomTrack: createShuffleBag(() => loadPlaylistTracks(source.id)),
+        getRandomTrack: createShuffleBag(() => loadPlaylistTracks(source.id), playedIds),
       };
     case 'album': {
       // Fetch album details once and reuse them for every round
-      let albumPromise: Promise<Album> | null = null;
-      const getAlbum = () => (albumPromise ??= getAlbumDetails(source.id));
+      const getAlbum = cacheUnlessFailed(() => getAlbumDetails(source.id));
 
       return {
         getName: async () => (await getAlbum()).name,
-        getRandomTrack: createShuffleBag(async () => loadAlbumTracks(await getAlbum())),
+        getRandomTrack: createShuffleBag(async () => loadAlbumTracks(await getAlbum()), playedIds),
       };
     }
     case 'liked':
       return {
         getName: async () => 'Liked Songs',
-        getRandomTrack: createLikedSongsSampler(),
+        getRandomTrack: createLikedSongsSampler(playedIds),
       };
   }
 };

@@ -107,7 +107,7 @@ const Privacy: React.FC = () => {
             <div className="bg-gray-700 rounded-lg p-4">
               <ul className="space-y-3 text-gray-300">
                 <li>
-                  <strong>Local Storage:</strong> Your Spotify access token is temporarily stored in your browser's local storage to maintain your login session.
+                  <strong>Local Storage:</strong> Your Spotify access token is temporarily stored in your browser's local storage to maintain your login session. A running game (team names, timelines, songs played) is kept there too, so a page reload doesn't end it.
                 </li>
                 <li>
                   <strong>Session Data:</strong> Playlist and track information is kept in your browser's memory only while you're using the app.

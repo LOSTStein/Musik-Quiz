@@ -31,7 +31,7 @@ const VictoryScreen: React.FC<VictoryScreenProps> = ({
 
       <div className="flex justify-center gap-8 my-6">
         {teams.map((team, index) => (
-          <div key={team.name}>
+          <div key={index}>
             <p className={`font-bold ${winner === index ? 'text-[#18d860]' : 'text-white'}`}>
               {team.name}
             </p>

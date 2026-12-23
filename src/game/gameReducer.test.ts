@@ -474,6 +474,58 @@ describe('rounds and winning', () => {
     expect(state.winner).toBeNull();
   });
 
+  it('uses the chosen names and card goal, and keeps them for a rematch', () => {
+    const settings = { teamNames: ['Rot', 'Blau'] as [string, string], winningCards: 5 };
+    let state = run(game(), { type: 'startGame', settings });
+    expect(state.teams.map((team) => team.name)).toEqual(['Rot', 'Blau']);
+
+    state = withCards(state, 0, 4);
+    state = run(state, { type: 'reveal', track: track('1950') }, { type: 'nextRound' });
+    expect(state.phase).toBe('gameover');
+    expect(state.winner).toBe(0);
+
+    const rematch = run(state, { type: 'startGame' });
+    expect(rematch.teams.map((team) => team.name)).toEqual(['Rot', 'Blau']);
+    expect(rematch.winningCards).toBe(5);
+    expect(rematch.phase).toBe('placing');
+  });
+
+  it('a tie at the finish goes to the team whose turn it was', () => {
+    let state = withCards(withCards(game(), 0, WINNING_CARDS), 1, WINNING_CARDS);
+    state = { ...state, activeTeam: 1, phase: 'revealed', songBetResolved: true };
+    expect(run(state, { type: 'nextRound' }).winner).toBe(1);
+  });
+
+  it('more cards beat the active team when both cross the line', () => {
+    let state = withCards(withCards(game(), 0, WINNING_CARDS + 1), 1, WINNING_CARDS);
+    state = { ...state, activeTeam: 1, phase: 'revealed', songBetResolved: true };
+    expect(run(state, { type: 'nextRound' }).winner).toBe(0);
+  });
+
+  it('an open song bet reserves its coin, so buying a card can not go negative', () => {
+    const start = game();
+    const withCoins = (coins: number): GameState => ({
+      ...start,
+      teams: [{ ...start.teams[0], coins }, start.teams[1]],
+    });
+    const actions: GameAction[] = [
+      { type: 'betSong', team: 0 },
+      { type: 'buyCard', team: 0, year: 1980 },
+    ];
+
+    const blocked = run(withCoins(BUY_CARD_COST), ...actions);
+    expect(blocked.teams[0].coins).toBe(BUY_CARD_COST);
+    expect(blocked.teams[0].timeline).toHaveLength(1);
+
+    const lost = run(
+      withCoins(BUY_CARD_COST + 1),
+      ...actions,
+      { type: 'reveal', track: track('2000') },
+      { type: 'resolveSongBet', correct: false }
+    );
+    expect(lost.teams[0].coins).toBe(0);
+  });
+
   it('startGame resets everything (with fresh anchors)', () => {
     const dirty = run(game(), { type: 'reveal', track: track('1994') });
     const fresh = run(dirty, { type: 'startGame' });

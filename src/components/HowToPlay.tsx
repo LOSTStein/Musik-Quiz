@@ -34,7 +34,7 @@ const COIN_RULES = [
     title: 'Buy a year card',
     text:
       'Spend three coins to add a random year to your timeline as an extra reference point. ' +
-      'It counts toward your ten cards.',
+      'It counts toward the cards you need to win.',
   },
 ];
 
@@ -51,7 +51,8 @@ const HowToPlay: React.FC = () => (
     </p>
     <p className="text-gray-400 text-sm mb-6">
       Tip: turn on <span className="text-white font-medium">Game Mode</span> inside a deck and the
-      app tracks timelines and coins for two teams — no physical cards needed.
+      app tracks timelines and coins for two teams — no physical cards needed. You can name the
+      teams and play a shorter or longer game.
     </p>
 
     {/* One round, step by step: four columns, number bullet on top,

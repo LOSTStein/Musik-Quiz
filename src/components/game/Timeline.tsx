@@ -7,6 +7,8 @@ const FALLBACK_ROW_PITCH = 54;
 
 interface TimelineProps {
   team: TeamState;
+  /** Scoring cards needed to win — the column's full height. */
+  winningCards?: number;
   /** Whose turn it is — highlights the column. */
   isActive: boolean;
   /** Which card edge carries the year — this column's outer board edge. */
@@ -19,12 +21,20 @@ interface TimelineProps {
 }
 
 /**
- * One team's column, always rendered at its full final size: 11 fixed slots
- * (anchor + 10 songs). Cards are stored ascending by year and rendered
+ * One team's column, always rendered at its full final size: fixed slots
+ * for the anchor plus every card needed to win. Cards are stored ascending by year and rendered
  * newest-first ("Today" on top, "1900" at the bottom); slots not yet won
  * show as faint placeholders above the cards.
  */
-const Timeline: React.FC<TimelineProps> = ({ team, isActive, side, blankAt, onMove, onMoveTo }) => {
+const Timeline: React.FC<TimelineProps> = ({
+  team,
+  winningCards = WINNING_CARDS,
+  isActive,
+  side,
+  blankAt,
+  onMove,
+  onMoveTo,
+}) => {
   const rowsRef = useRef<HTMLDivElement>(null);
   // The active drag's teardown; null = no drag. Idempotent, called from
   // pointerup/cancel, the blankAt-gone effect, and unmount.
@@ -89,9 +99,9 @@ const Timeline: React.FC<TimelineProps> = ({ team, isActive, side, blankAt, onMo
   const rows: React.ReactNode[] = [];
 
   // One faint placeholder per card still needed to win (songs and bonus
-  // cards both consume placeholders; only the anchor sits outside the ten)
+  // cards both consume placeholders; only the anchor sits outside the goal)
   const blankShown = blankAt !== undefined && onMove ? 1 : 0;
-  const placeholders = Math.max(0, WINNING_CARDS - scoreCount(team) - blankShown);
+  const placeholders = Math.max(0, winningCards - scoreCount(team) - blankShown);
   for (let i = 0; i < placeholders; i++) {
     rows.push(<EmptySlot key={`empty-${i}`} />);
   }
@@ -124,12 +134,12 @@ const Timeline: React.FC<TimelineProps> = ({ team, isActive, side, blankAt, onMo
         isActive ? 'ring-2 ring-[#18d860]' : ''
       }`}
     >
-      <div className="flex items-center justify-between px-1">
-        <span className={`font-bold text-sm ${isActive ? 'text-[#18d860]' : 'text-white'}`}>
+      <div className="flex items-center justify-between gap-2 px-1">
+        <span className={`truncate font-bold text-sm ${isActive ? 'text-[#18d860]' : 'text-white'}`}>
           {team.name}
         </span>
-        <span className="text-gray-300 text-xs">
-          🪙{team.coins} · {scoreCount(team)}/{WINNING_CARDS}
+        <span className="text-gray-300 text-xs shrink-0">
+          🪙{team.coins} · {scoreCount(team)}/{winningCards}
         </span>
       </div>
 
